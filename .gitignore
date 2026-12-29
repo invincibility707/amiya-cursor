@@ -1,0 +1,18 @@
+# Build & publish outputs
+/bin/
+/obj/
+/dist/
+
+# Visual Studio / IDE / OS
+.vs/
+.vscode/
+*.user
+*.suo
+*.cache
+.DS_Store
+Thumbs.db
+
+# Local test & debug artifacts
+*.log
+*.tmp
+*.pdb
