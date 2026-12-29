@@ -95,7 +95,27 @@ static class SelfTest
             Check(toy + " moves smoothly", jump < 5 && body < 95, jump + " " + body);
             Go(0.1, f, (t, i) => At(560, 500)); Check("drops the " + toy + " when the mouse moves", f.anim.act != Act.play); Go(0.4, f, (t, i) => At(560, 500)); Check("and it is gone", f.anim.toyShow < 0.02f);
         }
-        Check("six real toys including carrot and originium", Toys.Real.Length == 6 && Toys.Real.Contains(Plaything.carrot) && Toys.Real.Contains(Plaything.originium), Toys.Real.Length);
+        Check("eight real toys including carrot, originium, orundum and sanity", Toys.Real.Length == 8 && Toys.Real.Contains(Plaything.carrot) && Toys.Real.Contains(Plaything.originium) && Toys.Real.Contains(Plaything.orundum) && Toys.Real.Contains(Plaything.sanity), Toys.Real.Length);
+        Check("side button X1 purrs", Does(0.15, Act.purr, (i, b) => b.m.x1Clicks = i == 2 ? 1 : 0));
+        Check("side button X2 talks", Does(0.15, Act.meow, (i, b) => b.m.x2Clicks = i == 2 ? 1 : 0));
+        {
+            var fText = Fresh(); Go(0.8, fText, (t, i) => { var m = At(500, 500); m.cursorKind = CursorKind.text; return m; });
+            var fCust = Fresh(); Go(0.8, fCust, (t, i) => { var m = At(500, 500); m.cursorKind = CursorKind.custom; return m; });
+            Check("CursorKind.text and custom shrink cleanly", fText.shrink < 0.78 && fText.shrink > 0.70 && fCust.shrink < 0.82 && fCust.shrink > 0.74, $"text={fText.shrink:0.00}, custom={fCust.shrink:0.00}");
+        }
+        {
+            var fToy = Fresh(); var toyPos = new P2(660, 500); bool sawChase = false, sawBat = false;
+            for (int i = 0; i < 360; i++)
+            {
+                var m = At(500, 500); m.tossedToy = toyPos;
+                fToy.step(1 / 60.0, m);
+                if (fToy.chasingToy) sawChase = true;
+                if (fToy.battedToy != null) { sawBat = true; break; }
+            }
+            var mMove = At(580, 500); mMove.tossedToy = toyPos;
+            for (int i = 0; i < 6; i++) fToy.step(1 / 60.0, mMove);
+            Check("chases tossed toy when idle, bats it, and cancels on mouse move", sawChase && sawBat && !fToy.chasingToy, $"chase={sawChase}, bat={sawBat}, stillChasing={fToy.chasingToy}");
+        }
         f = Left(Plaything.none); Check("no toy, no play", !Go(39, f, (t, i) => At(500, 500)).Contains(Act.play)); f = Left(Plaything.any); Go(18, f, (t, i) => At(500, 500)); Check("surprise picks a real toy", Toys.Real.Contains(f.anim.toy) && f.anim.act == Act.play);
         Check("one sound per click", Cues(1, (t, i) => Still500((n, b) => b.m.leftClicks = n == 2 ? 1 : 0, i)).SequenceEqual(new[] { Act.leftPaw })); Check("one sound per scroll", Cues(1, (t, i) => Still500((n, b) => b.m.scroll = 4, i)).SequenceEqual(new[] { Act.roll }));
         Check("one sound per volume change", Cues(1, (t, i) => Still500((n, b) => b.m.volume = n == 1 ? 0.5f : (float?)null, i)).SequenceEqual(new[] { Act.meow }));
@@ -116,6 +136,25 @@ static class SelfTest
             if (hc == IntPtr.Zero) cursorsOk = false; else Native.DestroyIcon(hc);
         }
         Check("rhodes/dot/none cursor handles generate cleanly", cursorsOk);
+        bool all15Ok = SystemPointer.AllIds.Length == 15;
+        foreach (var mode in new[] { "allTheme", "allMinimal", "arrowOnly" })
+            foreach (uint cid in SystemPointer.AllIds)
+            {
+                var hc = SystemPointer.MakeFor(cid, mode, "rhodes", 1.0);
+                if (hc == IntPtr.Zero) all15Ok = false; else Native.DestroyIcon(hc);
+            }
+        Check("all 15 OCR cursors build cleanly across 3 takeover modes", all15Ok, SystemPointer.AllIds.Length);
+        bool clsOk = SystemPointer.Classify(SystemPointer.HandleFor(32512)) == CursorKind.normal
+            && SystemPointer.Classify(SystemPointer.HandleFor(32649)) == CursorKind.hand
+            && SystemPointer.Classify(SystemPointer.HandleFor(32513)) == CursorKind.text
+            && SystemPointer.Classify(SystemPointer.HandleFor(32514)) == CursorKind.busy
+            && SystemPointer.Classify(SystemPointer.HandleFor(32650)) == CursorKind.busy
+            && SystemPointer.Classify(SystemPointer.HandleFor(32644)) == CursorKind.resize
+            && SystemPointer.Classify(SystemPointer.HandleFor(32648)) == CursorKind.no
+            && SystemPointer.Classify(SystemPointer.HandleFor(32515)) == CursorKind.cross
+            && SystemPointer.Classify(SystemPointer.HandleFor(32651)) == CursorKind.help
+            && SystemPointer.Classify((IntPtr)0x1234567) == CursorKind.custom;
+        Check("SystemPointer.Classify maps OCR handles and unknown custom handles", clsOk);
         var amiya = Style.Builtins[0];
         Check("13 built-in styles starting with Amiya", Style.Builtins.Length == 13 && amiya.id == "amiya" && amiya.animal == Animal.fatBunny && amiya.skin == BunnySkin.rhodes && amiya.mouthItem == MouthItem.carrot, Style.Builtins.Length);
         bool amiyaRigOk = true; int minPrims = 999, maxPrims = 0;
@@ -130,27 +169,41 @@ static class SelfTest
         }
         Check("Amiya 3D SDF rig valid across 8 angles", amiyaRigOk, $"{minPrims}..{maxPrims} prims");
         var sOrig = amiya.Copy(); sOrig.mouthItem = MouthItem.originium;
+        var sOru = amiya.Copy(); sOru.mouthItem = MouthItem.orundum;
+        var sSan = amiya.Copy(); sSan.mouthItem = MouthItem.sanity;
         var sEmpty = amiya.Copy(); sEmpty.mouthItem = MouthItem.none;
         var sBare = amiya.Copy(); sBare.skin = BunnySkin.bare;
         int PrimCount(Style st) { var an = new Animator { heading = -1.95f, animal = st.animal }; an.play(Act.idle); an.seek(0.2f); var rf = Rig.Build(an.pose, st, an.heading, an.eyes, -1, 0.2f, 1, an); bool valid = rf.prims.Count >= 10 && rf.prims.Count <= 100 && rf.prims.All(p => !float.IsNaN(p.a.x) && !float.IsNaN(p.b.x) && !float.IsNaN(p.a.w)); return valid ? rf.prims.Count : -1; }
-        int pcRhodes = PrimCount(amiya), pcOrig = PrimCount(sOrig), pcEmpty = PrimCount(sEmpty), pcBare = PrimCount(sBare);
-        Check("Fat Bunny skins and mouth items build valid SDF rigs", pcRhodes > 0 && pcOrig > 0 && pcEmpty > 0 && pcBare > 0 && pcBare < pcRhodes, $"rhodes={pcRhodes}, orig={pcOrig}, empty={pcEmpty}, bare={pcBare}");
+        int pcRhodes = PrimCount(amiya), pcOrig = PrimCount(sOrig), pcOru = PrimCount(sOru), pcSan = PrimCount(sSan), pcEmpty = PrimCount(sEmpty), pcBare = PrimCount(sBare);
+        Check("Fat Bunny skins and mouth items build valid SDF rigs", pcRhodes > 0 && pcOrig > 0 && pcOru > 0 && pcSan > 0 && pcEmpty > 0 && pcBare > 0 && pcBare < pcRhodes, $"rhodes={pcRhodes}, orig={pcOrig}, oru={pcOru}, san={pcSan}, empty={pcEmpty}, bare={pcBare}");
         int OpaquePx(Bitmap bmp) { int c = 0; for (int y = 0; y < bmp.Height; y += 2) for (int x = 0; x < bmp.Width; x += 2) if (bmp.GetPixel(x, y).A > 128) c++; return c; }
         int DiffPx(Bitmap aBmp, Bitmap bBmp) { int d = 0; for (int y = 0; y < aBmp.Height; y += 2) for (int x = 0; x < aBmp.Width; x += 2) { var ca = aBmp.GetPixel(x, y); var cb = bBmp.GetPixel(x, y); if (Math.Abs(ca.A - cb.A) + Math.Abs(ca.R - cb.R) + Math.Abs(ca.G - cb.G) + Math.Abs(ca.B - cb.B) > 28) d++; } return d; }
         int opaque = 0, dOrig = 0, dEmpty = 0, dBare = 0;
         using (var bCar = Still.Image(amiya, Act.idle, 0.2f, -1.95f, scale: 1))
         using (var bOrig = Still.Image(sOrig, Act.idle, 0.2f, -1.95f, scale: 1))
+        using (var bOru = Still.Image(sOru, Act.idle, 0.2f, -1.95f, scale: 1))
+        using (var bSan = Still.Image(sSan, Act.idle, 0.2f, -1.95f, scale: 1))
         using (var bEmpty = Still.Image(sEmpty, Act.idle, 0.2f, -1.95f, scale: 1))
         using (var bBare = Still.Image(sBare, Act.idle, 0.2f, -1.95f, scale: 1))
         using (var bBoth = Still.Image(amiya, Act.bothPaws, 0.45f, -1.95f, scale: 1))
         using (var bBareBack = Still.Image(sBare, Act.idle, 0.2f, 0.85f, scale: 1))
         {
             opaque = OpaquePx(bCar); dOrig = DiffPx(bCar, bOrig); dEmpty = DiffPx(bCar, bEmpty); dBare = DiffPx(bCar, bBare);
+            int dOruCar = DiffPx(bOru, bCar), dOruOrig = DiffPx(bOru, bOrig), dOruEmpty = DiffPx(bOru, bEmpty);
+            int dSanCar = DiffPx(bSan, bCar), dSanOrig = DiffPx(bSan, bOrig), dSanEmpty = DiffPx(bSan, bEmpty), dOruSan = DiffPx(bOru, bSan);
             int dBoth = DiffPx(bCar, bBoth), opBoth = OpaquePx(bBoth), opBareBack = OpaquePx(bBareBack);
             Check("Amiya renders non-empty pixels on D3D11", opaque > 400, $"{opaque} sampled opaque px");
-            Check("Fat Bunny skins and mouth items render distinctly on D3D11", OpaquePx(bOrig) > 400 && OpaquePx(bEmpty) > 400 && OpaquePx(bBare) > 400 && dOrig > 25 && dEmpty > 25 && dBare > 150, $"diff orig={dOrig}, empty={dEmpty}, bare={dBare}");
+            Check("Fat Bunny skins and mouth items render distinctly on D3D11",
+                OpaquePx(bOrig) > 400 && OpaquePx(bOru) > 400 && OpaquePx(bSan) > 400 && OpaquePx(bEmpty) > 400 && OpaquePx(bBare) > 400
+                && dOrig > 25 && dEmpty > 25 && dBare > 150
+                && dOruCar > 25 && dOruOrig > 25 && dOruEmpty > 25
+                && dSanCar > 25 && dSanOrig > 25 && dSanEmpty > 25 && dOruSan > 25,
+                $"orig={dOrig}, empty={dEmpty}, bare={dBare}, oru({dOruCar}/{dOruOrig}/{dOruEmpty}), san({dSanCar}/{dSanOrig}/{dSanEmpty}), oruVsSan={dOruSan}");
             Check("Fat Bunny bothPaws giant Originite and bare 3/4 back render cleanly", opBoth > 400 && dBoth > 120 && opBareBack > 400, $"bothOp={opBoth}, bothDiff={dBoth}, bareBackOp={opBareBack}");
         }
+        var rtOru = Style.FromJson(JsonCompat.DeserializeDict(JsonCompat.Serialize(sOru.ToJson())));
+        var rtSan = Style.FromJson(JsonCompat.DeserializeDict(JsonCompat.Serialize(sSan.ToJson())));
+        Check("MouthItem.orundum and sanity survive JSON round-trip", rtOru.mouthItem == MouthItem.orundum && rtOru.Key == sOru.Key && rtSan.mouthItem == MouthItem.sanity && rtSan.Key == sSan.Key);
         bool bareBackRigOk = true;
         foreach (float ang in new[] { 0.85f, 2.25f, M.PI / 2 })
         {
@@ -159,6 +212,37 @@ static class SelfTest
             if (rf.prims.Count < 10 || rf.prims.Any(p => float.IsNaN(p.a.x) || float.IsNaN(p.b.x) || float.IsNaN(p.a.w) || float.IsInfinity(p.a.x))) bareBackRigOk = false;
         }
         Check("Fat Bunny bare 3/4 back SDF rig has zero NaN", bareBackRigOk);
+        using (var bOru = new Bitmap(96, 96, PixelFormat.Format32bppPArgb))
+        using (var bSan = new Bitmap(96, 96, PixelFormat.Format32bppPArgb))
+        {
+            using (var g = Graphics.FromImage(bOru)) { Effects.Setup(g, 96, 2f); Toys.DrawOrundum(g, 24, 24, 1.0f, 0.25f, 0.6f); }
+            using (var g = Graphics.FromImage(bSan)) { Effects.Setup(g, 96, 2f); Toys.DrawSanityPotion(g, 24, 24, 1.0f, 0.25f, 0.6f); }
+            int opO = OpaquePx(bOru), opS = OpaquePx(bSan), dOS = DiffPx(bOru, bSan);
+            Check("DrawOrundum and DrawSanityPotion render non-empty distinct 3D art", opO > 120 && opS > 120 && dOS > 100, $"oru={opO}, san={opS}, diff={dOS}");
+        }
+        Bitmap RenderEgg(EggDrop drop)
+        {
+            var an = new Animator { heading = -1.95f, animal = Animal.fatBunny, eggDrop = drop };
+            an.play(Act.bothPaws); an.seek(0.45f);
+            using (var surf = new Surface(240, 220)) { Still.Live(surf, an, amiya, 1f); Native.GdiFlush(); return new Bitmap(surf.bmp); }
+        }
+        using (var eOrig = RenderEgg(EggDrop.originium))
+        using (var eOru = RenderEgg(EggDrop.orundum))
+        using (var eSan = RenderEgg(EggDrop.sanity))
+        {
+            int d1 = DiffPx(eOrig, eOru), d2 = DiffPx(eOrig, eSan), d3 = DiffPx(eOru, eSan);
+            bool randOk = Enumerable.Range(0, 30).All(_ => Animator.ResolveEggDrop(EggDrop.random) != EggDrop.random);
+            Check("all 3 EggDrop giant drops render non-empty and distinct", randOk && OpaquePx(eOrig) > 400 && OpaquePx(eOru) > 400 && OpaquePx(eSan) > 400 && d1 > 80 && d2 > 80 && d3 > 80, $"d1={d1}, d2={d2}, d3={d3}");
+        }
+        {
+            int allocBefore = Renderer.Shared.TargetAllocations;
+            var animPool = new Animator { heading = -1.95f, animal = Animal.fatBunny }; animPool.play(Act.idle); animPool.seek(0.2f);
+            var rfPool = Rig.Build(animPool.pose, amiya, animPool.heading, animPool.eyes, -1, 0.2f, 1, animPool);
+            foreach (var (pw, ph) in new[] { (240, 220), (220, 200), (190, 174), (156, 143) })
+                using (var sf = new Surface(256, 256)) Renderer.Shared.Draw(rfPool, sf, pw / 240f, 0, 0, pw, ph);
+            int allocDelta = Renderer.Shared.TargetAllocations - allocBefore;
+            Check("Renderer 64px bucket pool minimizes allocations during shrink", allocDelta <= 2, $"delta={allocDelta}");
+        }
         int lost = 0, surpriseFat = 0;
         for (int i = 0; i < 200; i++)
         {
@@ -172,13 +256,28 @@ static class SelfTest
         var legacy = Style.FromJson(JsonCompat.DeserializeDict("{\"id\":\"LEGACY\",\"name\":\"Old Amiya\",\"animal\":\"amiya\"}")); Check("legacy amiya JSON migrates to fatBunny", legacy.animal == Animal.fatBunny && legacy.skin == BunnySkin.rhodes && legacy.mouthItem == MouthItem.carrot);
         var a1 = new Model();
         Check("V4 default settings and Rhodes click marker", a1.set.toy == "carrot" && a1.set.dotStyle == "rhodes" && a1.EffectiveDotStyle == "rhodes" && a1.set.hideFromCapture && a1.set.occasionalBubbles && a1.set.shakeSensitivity == 1.0 && a1.set.hotkey == "Ctrl+Alt+Shift+C");
-        a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.set.shakeSensitivity = 1.5; a1.set.hideFromCapture = false; a1.set.dotStyle = "dot"; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins.First(x => x.id == "marmalade").fur == "F08C2E");
-        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3 && b1.set.shakeSensitivity == 1.5 && !b1.set.hideFromCapture && b1.EffectiveDotStyle == "dot"); b1.set.showDot = false; Check("showDot off resolves EffectiveDotStyle to none", b1.EffectiveDotStyle == "none"); b1.set.showDot = true; b1.set.dotStyle = "rhodes"; b1.Remove(b1.Current); Check("delete falls back to Amiya", b1.custom.Count == 0 && b1.Current.id == "amiya");
+        Check("V6 defaults and pausedApps whitelist matching", a1.EffectiveTakeover == "allTheme" && a1.EffectiveEggDrop == EggDrop.originium && a1.set.fpsCap == 0 && a1.set.batterySaver && a1.IsPausedApp("mstsc") && a1.IsPausedApp("ToDesk.exe") && a1.IsPausedApp("PHOTOSHOP") && !a1.IsPausedApp("notepad"));
+        a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.set.shakeSensitivity = 1.5; a1.set.hideFromCapture = false; a1.set.dotStyle = "dot"; a1.set.cursorTakeover = "allMinimal"; a1.set.eggDrop = "orundum"; a1.set.fpsCap = 60; a1.set.batterySaver = false; a1.set.pausedApps = "OBS64;blender.exe"; a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins.First(x => x.id == "marmalade").fur == "F08C2E");
+        a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3 && b1.set.shakeSensitivity == 1.5 && !b1.set.hideFromCapture && b1.EffectiveDotStyle == "dot" && b1.EffectiveTakeover == "allMinimal" && b1.EffectiveEggDrop == EggDrop.orundum && b1.set.fpsCap == 60 && !b1.set.batterySaver && b1.IsPausedApp("obs64") && b1.IsPausedApp("Blender") && !b1.IsPausedApp("mstsc"));
+        {
+            string goodWav = Path.Combine(Store.Folder, "test-good.wav"), badWav = Path.Combine(Store.Folder, "test-bad.wav");
+            WriteTestWav(goodWav, 2400); File.WriteAllText(badWav, "NOT_A_WAV_FILE");
+            bool vGood = Sounds.ValidateWav(goodWav, out _), vBad = Sounds.ValidateWav(badWav, out var badErr);
+            Check("Sounds.ValidateWav accepts valid 16-bit PCM WAV and rejects invalid files", vGood && !vBad && !string.IsNullOrEmpty(badErr));
+            bool used = b1.UseVoice(goodWav, out _); string vf = b1.Current.voiceFile;
+            b1.Save(); var bVoice = new Model();
+            bool persisted = used && !string.IsNullOrEmpty(vf) && bVoice.Current.voiceFile == vf;
+            var brokenVoice = bVoice.Current.Copy(); brokenVoice.voiceFile = "nonexistent-voice.wav";
+            Sounds.Play(Act.meow, brokenVoice, 0);
+            b1.ClearVoice();
+            Check("Model.UseVoice persists custom wav, ClearVoice resets, missing wav falls back safely", persisted && b1.Current.voiceFile == null);
+        }
+        b1.set.showDot = false; Check("showDot off resolves EffectiveDotStyle to none", b1.EffectiveDotStyle == "none"); b1.set.showDot = true; b1.set.dotStyle = "rhodes"; b1.set.cursorTakeover = "allTheme"; b1.set.eggDrop = "originium"; b1.set.fpsCap = 0; b1.set.batterySaver = true; b1.set.pausedApps = Model.DefaultPausedApps; b1.Remove(b1.Current); Check("delete falls back to Amiya", b1.custom.Count == 0 && b1.Current.id == "amiya");
         b1.Remove(Style.Builtins[0]); Check("builtin Amiya cannot be deleted", b1.Current.id == "amiya" && b1.All.Any(x => x.id == "amiya") && Style.Builtins[0].id == "amiya");
         b1.Duplicate(); string dupId = b1.Current.id; Check("user copy of Amiya can be deleted", dupId != "amiya" && b1.custom.Count == 1); b1.Remove(b1.Current); Check("deleting user copy restores builtin Amiya", b1.custom.Count == 0 && b1.Current.id == "amiya"); b1.Save();
         var en = Lang.English.texts; var ids = Lang.All.Where(l => l.file == null).Select(l => l.id).ToArray(); Check("ships five languages", new[] { "en", "zh-Hans", "fr", "ja", "es" }.All(ids.Contains), string.Join(" ", ids));
         foreach (var l in Lang.All.Where(l => l.file == null && l.id != "en")) { var gone = en.Keys.Where(k => Language.Base(k) == k && !l.texts.ContainsKey(k)).ToArray(); Check(l.code + " is complete", gone.Length == 0, string.Join(" ", gone)); }
-        var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(Enum.GetNames(typeof(Plaything)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(BunnySkin)).Select(x => "skin." + x)).Concat(Enum.GetNames(typeof(MouthItem)).Select(x => "mouth." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
+        var need = Enum.GetNames(typeof(Act)).Select(x => "move." + x).Concat(Enum.GetNames(typeof(Plaything)).Select(x => "toy." + x)).Concat(Enum.GetNames(typeof(Animal)).Select(x => "animal." + x)).Concat(Enum.GetNames(typeof(BunnySkin)).Select(x => "skin." + x)).Concat(Enum.GetNames(typeof(MouthItem)).Select(x => "mouth." + x)).Concat(Enum.GetNames(typeof(EggDrop)).Select(x => "egg." + x)).Concat(Enum.GetNames(typeof(Pattern)).Select(x => "pattern." + x)).Concat(Enum.GetNames(typeof(Accessory)).Select(x => "wear." + x)).Concat(Style.Builtins.Select(x => "style." + x.id)).Where(k => !en.ContainsKey(k)).ToArray(); Check("every move and style has a text", need.Length == 0, string.Join(" ", need));
         Lang.Use("zh-Hans"); Check("Fat Bunny multi-quotes loaded", amiya.MultiQuotes().Length >= 4, amiya.MultiQuotes().Length);
         Lang.Use("en"); Check("English stays as it was", Style.Builtins.All(x => x.Title == x.name && x.Says == x.word) && Lang.L("menu.off") == "Turn off" && Lang.L("cursor.login") == "Open when I sign in");
         string Finds(params string[] w) => Lang.Match(w)?.id;
@@ -196,6 +295,17 @@ static class SelfTest
         File.WriteAllText(path, log.ToString()); return ok;
     }
     sealed class Box { public MouseSample m; }
+    static void WriteTestWav(string path, int sampleCount)
+    {
+        using (var w = new BinaryWriter(File.Create(path)))
+        {
+            int dataSize = sampleCount * 2;
+            w.Write(Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + dataSize); w.Write(Encoding.ASCII.GetBytes("WAVE"));
+            w.Write(Encoding.ASCII.GetBytes("fmt ")); w.Write(16); w.Write((ushort)1); w.Write((ushort)1); w.Write(24000u); w.Write(48000u); w.Write((ushort)2); w.Write((ushort)16);
+            w.Write(Encoding.ASCII.GetBytes("data")); w.Write(dataSize);
+            for (int i = 0; i < sampleCount; i++) w.Write((short)(Math.Sin(i * 0.12) * 8000));
+        }
+    }
 
     static void Shot(string path) { var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds; using (var i = new Bitmap(b.Width, b.Height)) { using (var g = Graphics.FromImage(i)) g.CopyFromScreen(b.X, b.Y, 0, 0, b.Size); i.Save(path, ImageFormat.Png); } }
 

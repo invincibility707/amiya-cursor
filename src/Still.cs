@@ -11,20 +11,29 @@ static class Still
     public static readonly RectangleF Whole = new RectangleF(0, 0, 240, 220);
 
     /// Draws the character as it is right now. (ox, oy) is the canvas point at the bottom left corner of the picture.
-    public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false)
+    public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false, int drawW = 0, int drawH = 0)
     {
+        int aw = drawW > 0 ? Math.Min(drawW, to.w) : to.w;
+        int ah = drawH > 0 ? Math.Min(drawH, to.h) : to.h;
         bool pic = s.animal == Animal.picture;
         a.animal = s.animal;
         var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time, 1, a);
-        if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy);
+        if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy, aw, ah);
         if (!pic && !bones && !Effects.Active(a)) return;
-        using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); if (pic) Sticker.Draw(g, a, s); Effects.Draw(g, a, f, s, bones && !pic); }
+        using (var g = Graphics.FromImage(to.bmp))
+        {
+            if (aw < to.w || ah < to.h) g.SetClip(new Rectangle(0, 0, aw, ah));
+            Effects.Setup(g, ah, scale, ox, oy);
+            if (pic) Sticker.Draw(g, a, s);
+            Effects.Draw(g, a, f, s, bones && !pic);
+        }
     }
 
-    public static Bitmap Image(Style s, Act act = Act.idle, float t = 0, float heading = -2.3f, float scale = 2, RectangleF? crop = null, float shadow = 1, bool bones = false, Func<Pose, Pose> tweak = null)
+    public static Bitmap Image(Style s, Act act = Act.idle, float t = 0, float heading = -2.3f, float scale = 2, RectangleF? crop = null, float shadow = 1, bool bones = false, Func<Pose, Pose> tweak = null, Action<Animator> setupAnim = null)
     {
         var r = crop ?? Whole; int w = Math.Max(1, (int)(r.Width * scale)), h = Math.Max(1, (int)(r.Height * scale));
         var a = new Animator { heading = heading, animal = s.animal }; if (act == Act.walk) a.gait = 1.6f; else if (act == Act.run) a.gait = 2.6f;
+        setupAnim?.Invoke(a);
         a.play(act); a.seek(t);
         using (var to = new Surface(w, h))
         {
@@ -105,15 +114,18 @@ static class Still
             (Act.leftPaw, new[] { 0.03f, 0.12f, 0.2f, 0.4f }), (Act.rightPaw, new[] { 0.03f, 0.12f, 0.2f, 0.4f }), (Act.bothPaws, new[] { 0.08f, 0.22f, 0.45f, 0.72f }), (Act.fall, new[] { 0.2f, 0.5f, 1.4f, 2.4f }), (Act.purr, new[] { 0.2f, 0.7f, 1.0f, 1.5f }), (Act.stretch, new[] { 0.1f, 0.3f, 0.6f, 1.0f }),
             (Act.meow, new[] { 0.08f, 0.3f, 0.6f, 1.0f }), (Act.roll, new[] { 0, 0.3f, 0.7f, 1.0f }), (Act.drag, new[] { 0, 0.2f, 0.4f, 0.6f }), (Act.wake, new[] { 0.05f, 0.3f, 0.5f, 0.8f }) };
         const int cw = 200, chh = 184; var B = Style.Builtins;
-        using (var sheet = new Bitmap(cw * 8, chh * 13, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(sheet))
+        using (var sheet = new Bitmap(cw * 8, chh * 15, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(sheet))
         {
             g.Clear(Style.Rgb("E8E8E8")); g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Half;
             void Put(Bitmap i, int col, int row) { using (i) g.DrawImage(i, new Rectangle(col * cw, row * chh, cw, chh)); }
             var marmalade = System.Linq.Enumerable.First(B, x => x.id == "marmalade");
             var amiyaOrig = B[0].Copy(); amiyaOrig.mouthItem = MouthItem.originium;
+            var amiyaOrundum = B[0].Copy(); amiyaOrundum.mouthItem = MouthItem.orundum;
+            var amiyaSanity = B[0].Copy(); amiyaSanity.mouthItem = MouthItem.sanity;
             var amiyaEmpty = B[0].Copy(); amiyaEmpty.mouthItem = MouthItem.none;
             var amiyaBare = B[0].Copy(); amiyaBare.skin = BunnySkin.bare;
             var amiyaBareEmpty = B[0].Copy(); amiyaBareEmpty.skin = BunnySkin.bare; amiyaBareEmpty.mouthItem = MouthItem.none;
+            var amiyaBareSanity = B[0].Copy(); amiyaBareSanity.skin = BunnySkin.bare; amiyaBareSanity.mouthItem = MouthItem.sanity;
             for (int n = 0; n < acts.Length; n++) for (int k = 0; k < 4; k++) Put(Image(B[0], acts[n].a, acts[n].t[k], scale: 1), n % 2 * 4 + k, n / 2);
             for (int k = 0; k < 8; k++) Put(Image(B[0], Act.idle, 0.2f, k * M.PI / 4, 1), k, 8);
             for (int k = 0; k < 8; k++) Put(Image(marmalade, Act.walk, 0.2f, k * M.PI / 4, 1), k, 9);
@@ -131,6 +143,24 @@ static class Still
             Put(Image(B[4], Act.meow, 0.3f, scale: 1), 5, 12);
             Put(Image(B[7], Act.run, 0.2f, scale: 1), 6, 12);
             Put(Image(B[10], Act.run, 0.2f, scale: 1, bones: true), 7, 12);
+            // Row 13: V6 showcase (3 giant egg drops: originium/orundum/sanity + loading ring + semantic cursor badges)
+            Put(Image(B[0], Act.bothPaws, 0.45f, -1.95f, 1, setupAnim: a => a.eggDrop = EggDrop.originium), 0, 13);
+            Put(Image(B[0], Act.bothPaws, 0.45f, -1.95f, 1, setupAnim: a => a.eggDrop = EggDrop.orundum), 1, 13);
+            Put(Image(B[0], Act.bothPaws, 0.45f, -1.95f, 1, setupAnim: a => a.eggDrop = EggDrop.sanity), 2, 13);
+            Put(Image(B[0], Act.loading, 0.45f, -1.85f, 1, setupAnim: a => a.cursorKind = CursorKind.busy), 3, 13);
+            Put(Image(B[0], Act.idle, 0.3f, -1.95f, 1, setupAnim: a => a.cursorKind = CursorKind.no), 4, 13);
+            Put(Image(B[0], Act.idle, 0.3f, -1.95f, 1, setupAnim: a => a.cursorKind = CursorKind.help), 5, 13);
+            Put(Image(B[0], Act.idle, 0.3f, -1.95f, 1, setupAnim: a => { a.cursorKind = CursorKind.text; a.minimalCursorBadge = true; }), 6, 13);
+            Put(Image(B[0], Act.idle, 0.3f, -1.95f, 1, setupAnim: a => { a.cursorKind = CursorKind.resize; a.minimalCursorBadge = true; }), 7, 13);
+            // Row 14: All 5 Fat Bunny mouth items side-by-side (carrot, originium, orundum, sanity, none) + 3/4 & bare checks
+            Put(Image(B[0], Act.idle, 0.2f, -1.85f, 1), 0, 14);
+            Put(Image(amiyaOrig, Act.idle, 0.2f, -1.85f, 1), 1, 14);
+            Put(Image(amiyaOrundum, Act.idle, 0.2f, -1.85f, 1), 2, 14);
+            Put(Image(amiyaSanity, Act.idle, 0.2f, -1.85f, 1), 3, 14);
+            Put(Image(amiyaEmpty, Act.idle, 0.2f, -1.75f, 1), 4, 14);
+            Put(Image(amiyaOrundum, Act.idle, 0.2f, -2.35f, 1), 5, 14);
+            Put(Image(amiyaSanity, Act.idle, 0.2f, -2.35f, 1), 6, 14);
+            Put(Image(amiyaBareSanity, Act.idle, 0.2f, -1.85f, 1), 7, 14);
             sheet.Save(path, ImageFormat.Png);
         }
     }

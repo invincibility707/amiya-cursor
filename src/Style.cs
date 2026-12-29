@@ -7,7 +7,8 @@ using System.Reflection;
 // Member names match the Mac app's styles.json, so styles can be shared between the two.
 enum Animal { cat, fox, bunny, bear, dog, picture, fatBunny }
 enum BunnySkin { rhodes, bare }
-enum MouthItem { carrot, originium, none }
+enum MouthItem { carrot = 0, originium = 1, orundum = 2, sanity = 3, none = 4 }
+enum EggDrop { originium, orundum, sanity, random }
 enum Pattern { solid, tabby, tuxedo, patches, points, spots }
 enum Accessory { none, collar, bow, santa }
 
@@ -29,13 +30,15 @@ sealed class Style
     public BunnySkin skin = BunnySkin.rhodes;
     public MouthItem mouthItem = MouthItem.carrot;
     public float chub = 1, head = 1, ears = 1, tail = 1, fluff = 1;
-    public string word = "MEOW!", emoji = "\U0001F438", imageFile = null;
+    public string word = "MEOW!", emoji = "\U0001F438", imageFile = null, voiceFile = null;
 
     public static string[] AnimalLabels => Enum.GetNames(typeof(Animal)).Select(n => Lang.L("animal." + n)).ToArray();
     public static string[] PatternLabels => Enum.GetNames(typeof(Pattern)).Select(n => Lang.L("pattern." + n)).ToArray();
     public static string[] AccessoryLabels => Enum.GetNames(typeof(Accessory)).Select(n => Lang.L("wear." + n)).ToArray();
     public static string[] SkinLabels => Enum.GetNames(typeof(BunnySkin)).Select(n => Lang.L("skin." + n)).ToArray();
     public static string[] MouthItemLabels => Enum.GetNames(typeof(MouthItem)).Select(n => Lang.L("mouth." + n)).ToArray();
+    public static string[] EggDropLabels => Enum.GetNames(typeof(EggDrop)).Select(n => Lang.L("egg." + n)).ToArray();
+    public static EggDrop ParseEggDrop(string s) => Enum.TryParse(s, true, out EggDrop e) && Enum.IsDefined(typeof(EggDrop), e) ? e : EggDrop.originium;
     public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "HEY!", "MUNCH!" }[(int)a];
 
     public static readonly Style[] Builtins = {

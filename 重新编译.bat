@@ -1,7 +1,7 @@
 @echo off
 setlocal
 pushd "%~dp0"
-echo Building AmiyaCursor V5 (.NET 10 Windows Direct3D 11)...
+echo Building AmiyaCursor V6 (.NET 10 Windows Direct3D 11)...
 dotnet build "AmiyaCursor.csproj" -c Release --no-incremental --nologo
 if errorlevel 1 (
     echo Build failed. Please verify .NET 10 Windows Desktop SDK is installed.

@@ -30,6 +30,7 @@ sealed unsafe class Renderer
     static Renderer shared; static readonly object gate = new object();
     public static Renderer Shared { get { lock (gate) return shared ?? (shared = new Renderer()); } }
     public bool Software { get; private set; }
+    public int TargetAllocations { get; private set; }
 
     static readonly byte[] ShaderSrc = LoadShaderSource();
     static readonly string ShaderHash = ComputeShortHash(ShaderSrc);
@@ -42,6 +43,7 @@ sealed unsafe class Renderer
     [StructLayout(LayoutKind.Sequential)] struct Buf { public int size, usage, bind, cpu, misc, stride; }
     [StructLayout(LayoutKind.Sequential)] struct Mapped { public IntPtr data; public int row, depth; }
     [StructLayout(LayoutKind.Sequential)] struct Viewport { public float x, y, w, h, min, max; }
+    [StructLayout(LayoutKind.Sequential)] struct Box { public uint left, top, front, right, bottom, back; }
 
     [DllImport("d3d11.dll")] static extern int D3D11CreateDevice(IntPtr adapter, int type, IntPtr sw, uint flags, IntPtr levels, uint nLevels, uint sdk, out IntPtr dev, out int level, out IntPtr ctx);
     [DllImport("d3dcompiler_47.dll")] static extern int D3DCompile(byte[] src, IntPtr n, string name, IntPtr defines, IntPtr include, string entry, string target, uint f1, uint f2, out IntPtr code, out IntPtr errors);
@@ -148,37 +150,50 @@ sealed unsafe class Renderer
         var d = new Buf { size = (size + 15) / 16 * 16, bind = 4 }; IntPtr p;
         Ok(((delegate* unmanaged[Stdcall]<IntPtr, Buf*, IntPtr, IntPtr*, int>)Fn(dev, 3))(dev, &d, IntPtr.Zero, &p), "Buffer"); return p;
     }
+    static int Bucket(int n) => Math.Max(64, (n + 63) & ~63);
     static void Free(Target t) { Release(ref t.rtv); Release(ref t.tex); Release(ref t.staging); }
     Target For(int w, int h)
     {
-        var t = targets.Find(x => x.w == w && x.h == h);
+        int bw = Bucket(w), bh = Bucket(h);
+        Target best = null;
+        foreach (var x in targets)
+        {
+            if (x.w >= bw && x.h >= bh && x.w <= bw + 128 && x.h <= bh + 128)
+            {
+                if (best == null || (long)x.w * x.h < (long)best.w * best.h) best = x;
+            }
+        }
+        var t = best;
         if (t == null)
         {
-            if (targets.Count >= 6) { targets.Sort((a, b) => a.used.CompareTo(b.used)); Free(targets[0]); targets.RemoveAt(0); }
-            t = new Target { w = w, h = h }; IntPtr p;
+            if (targets.Count >= 8) { targets.Sort((a, b) => a.used.CompareTo(b.used)); Free(targets[0]); targets.RemoveAt(0); }
+            t = new Target { w = bw, h = bh }; IntPtr p;
             var make = (delegate* unmanaged[Stdcall]<IntPtr, Tex2D*, IntPtr, IntPtr*, int>)Fn(dev, 5);
-            var d = new Tex2D { w = w, h = h, mips = 1, array = 1, format = 87, sampleCount = 1, bind = 0x20 };       // BGRA, render target
+            var d = new Tex2D { w = bw, h = bh, mips = 1, array = 1, format = 87, sampleCount = 1, bind = 0x20 };       // BGRA, render target
             Ok(make(dev, &d, IntPtr.Zero, &p), "Texture"); t.tex = p;
-            d.usage = 3; d.bind = 0; d.cpu = 0x20000;                                                                  // staging, readable
+            d.usage = 3; d.bind = 0; d.cpu = 0x20000;                                                                   // staging, readable
             Ok(make(dev, &d, IntPtr.Zero, &p), "Readback texture"); t.staging = p;
             Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 9))(dev, t.tex, IntPtr.Zero, &p), "Render target"); t.rtv = p;
             targets.Add(t);
+            TargetAllocations++;
         }
         t.used = ++clock; return t;
     }
 
-    /// Fills the surface with one frame. `ox`, `oy` is the canvas point at the bottom left corner.
-    public void Draw(RigFrame f, Surface to, float scale, float ox = 0, float oy = 0)
+    /// Fills the surface with one frame (optionally only the top-left [drawW x drawH] sub-region). `ox`, `oy` is the canvas point at the bottom left corner.
+    public void Draw(RigFrame f, Surface to, float scale, float ox = 0, float oy = 0, int drawW = 0, int drawH = 0)
     {
+        int aw = Math.Max(1, drawW > 0 ? Math.Min(drawW, to.w) : to.w);
+        int ah = Math.Max(1, drawH > 0 ? Math.Min(drawH, to.h) : to.h);
         lock (this)
         {
-            if (!Try(f, to, scale, ox, oy)) { Reset(); if (!Try(f, to, scale, ox, oy)) throw new InvalidOperationException("The graphics driver stopped responding"); }
+            if (!Try(f, to, scale, ox, oy, aw, ah)) { Reset(); if (!Try(f, to, scale, ox, oy, aw, ah)) throw new InvalidOperationException("The graphics driver stopped responding"); }
         }
     }
-    bool Try(RigFrame f, Surface to, float scale, float ox, float oy)
+    bool Try(RigFrame f, Surface to, float scale, float ox, float oy, int aw, int ah)
     {
         var u = f.u; int n = Math.Min(100, f.prims.Count);
-        u.view.x = scale; u.view.y = to.h; u.view.z = n; u.headC.x -= ox; u.headC.y -= oy;
+        u.view.x = scale; u.view.y = ah; u.view.z = n; u.headC.x -= ox; u.headC.y -= oy;
         Prim* pr = stackalloc Prim[100];
         for (int i = 0; i < n; i++)
         {
@@ -186,11 +201,11 @@ sealed unsafe class Renderer
             q.a.x -= ox; q.a.y -= oy; q.b.x -= ox; q.b.y -= oy; q.sh.x -= ox; q.sh.y -= oy; q.sh.z -= ox; q.sh.w -= oy; pr[i] = q;
         }
         Target t; IntPtr activePs;
-        try { t = For(to.w, to.h); activePs = PixelShaderFor(u.p3.z > 5.5f); } catch (InvalidOperationException) { return false; }
+        try { t = For(aw, ah); activePs = PixelShaderFor(u.p3.z > 5.5f); } catch (InvalidOperationException) { return false; }
         var update = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, void*, uint, uint, void>)Fn(ctx, 48);
         update(ctx, cbU, 0, IntPtr.Zero, &u, 0, 0); update(ctx, cbP, 0, IntPtr.Zero, pr, 0, 0);
         IntPtr rtv = t.rtv; IntPtr* cbs = stackalloc IntPtr[2]; cbs[0] = cbU; cbs[1] = cbP;
-        var v = new Viewport { w = to.w, h = to.h, max = 1 };
+        var v = new Viewport { x = 0, y = 0, w = aw, h = ah, min = 0, max = 1 };
         ((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, IntPtr, void>)Fn(ctx, 33))(ctx, 1, &rtv, IntPtr.Zero);
         ((delegate* unmanaged[Stdcall]<IntPtr, uint, Viewport*, void>)Fn(ctx, 44))(ctx, 1, &v);
         ((delegate* unmanaged[Stdcall]<IntPtr, int, void>)Fn(ctx, 24))(ctx, 4);
@@ -198,10 +213,12 @@ sealed unsafe class Renderer
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, uint, void>)Fn(ctx, 9))(ctx, activePs, IntPtr.Zero, 0);
         ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, IntPtr*, void>)Fn(ctx, 16))(ctx, 0, 2, cbs);
         ((delegate* unmanaged[Stdcall]<IntPtr, uint, uint, void>)Fn(ctx, 13))(ctx, 3, 0);
-        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, void>)Fn(ctx, 47))(ctx, t.staging, t.tex);
+        var box = new Box { left = 0, top = 0, front = 0, right = (uint)aw, bottom = (uint)ah, back = 1 };
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, uint, uint, uint, IntPtr, uint, Box*, void>)Fn(ctx, 46))(ctx, t.staging, 0, 0, 0, 0, t.tex, 0, &box);
         Mapped m;
         if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, int, uint, Mapped*, int>)Fn(ctx, 14))(ctx, t.staging, 0, 1, 0, &m) < 0) return false;
-        for (int y = 0; y < to.h; y++) System.Buffer.MemoryCopy((byte*)m.data + y * m.row, (byte*)to.bits + y * to.w * 4, to.w * 4, to.w * 4);
+        long rowBytes = (long)aw * 4;
+        for (int y = 0; y < ah; y++) System.Buffer.MemoryCopy((byte*)m.data + y * m.row, (byte*)to.bits + y * to.w * 4, rowBytes, rowBytes);
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, void>)Fn(ctx, 15))(ctx, t.staging, 0);
         return true;
     }

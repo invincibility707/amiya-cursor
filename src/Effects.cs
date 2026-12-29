@@ -4,7 +4,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Linq;
 
-/// Hand-drawn extras around the character: speech bubble, Zzz, hearts, stars, tap marks. Canvas units, y up.
+/// Hand-drawn extras around the character: speech bubble, Zzz, hearts, stars, tap marks, multi-drop eggs, and cursor semantic badges. Canvas units, y up.
 static class Effects
 {
     static readonly Color White = Style.Rgb("FAFAF7");
@@ -23,7 +23,13 @@ static class Effects
     }
     static readonly System.Collections.Generic.Dictionary<string, FontFamily> fonts = new System.Collections.Generic.Dictionary<string, FontFamily>();
 
-    public static bool Active(Animator a) => a.toyShow > 0.02f || a.sprinting || !string.IsNullOrEmpty(a.sayText) || a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws || a.act == Act.sleep || a.act == Act.meow || a.act == Act.purr || a.act == Act.fall;
+    public static bool Active(Animator a) =>
+        a.toyShow > 0.02f || a.sprinting || !string.IsNullOrEmpty(a.sayText)
+        || a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws
+        || a.act == Act.sleep || a.act == Act.meow || a.act == Act.purr || a.act == Act.fall
+        || a.act == Act.loading
+        || a.cursorKind == CursorKind.no || a.cursorKind == CursorKind.help
+        || (a.minimalCursorBadge && a.cursorKind != CursorKind.normal);
 
     /// Sets up `g` so that canvas units, y up, land on the picture.
     public static void Setup(Graphics g, int h, float scale, float ox = 0, float oy = 0)
@@ -33,8 +39,8 @@ static class Effects
     }
     static float Sin(double x) => (float)Math.Sin(x);
     static float Cos(double x) => (float)Math.Cos(x);
-    static Color Fade(Color c, double k) => Color.FromArgb((int)(c.A * Math.Max(0, Math.Min(1, k))), c);
-    static Color Grey(double w, double k) => Fade(Color.FromArgb((int)(w * 255), (int)(w * 255), (int)(w * 255)), k);
+    static Color Fade(Color c, double k) => Color.FromArgb(Math.Clamp((int)(c.A * Math.Max(0, Math.Min(1, k))), 0, 255), c);
+    static Color Grey(double w, double k) => Fade(Color.FromArgb(Math.Clamp((int)(w * 255), 0, 255), Math.Clamp((int)(w * 255), 0, 255), Math.Clamp((int)(w * 255), 0, 255)), k);
 
     public static void Draw(Graphics g, Animator a, RigFrame f, Style s, bool bones = false)
     {
@@ -44,7 +50,7 @@ static class Effects
         switch (a.act)
         {
             case Act.bothPaws when s.animal == Animal.fatBunny:
-                DrawGiantOriginium(g, a, hx, top);
+                DrawGiantEgg(g, a, hx, top);
                 break;
             case Act.leftPaw: case Act.rightPaw: case Act.bothPaws:
             {
@@ -57,6 +63,9 @@ static class Effects
                 }
                 break;
             }
+            case Act.loading:
+                DrawLoadingHalo(g, a, hx, top);
+                break;
             case Act.sleep when t > 1.2f:
                 for (int i = 0; i < 3; i++)
                 {
@@ -93,6 +102,7 @@ static class Effects
                 break;
             }
         }
+        DrawCursorBadge(g, a, hx, top);
         if (a.act != Act.meow && !string.IsNullOrEmpty(a.sayText) && a.sayT > 0f && a.sayT < 1.55f)
         {
             float bt = a.sayT;
@@ -109,6 +119,102 @@ static class Effects
             var col = Style.Rgb(cols[i % 8]); var pts = f.bones[i].Select(p => new PointF(p.x, p.y)).ToArray();
             Line(g, pts, col, 1.3f, null);
             using (var p = new Pen(col, 0.7f)) foreach (var q in pts) { g.FillEllipse(Brushes.White, q.X - 1.5f, q.Y - 1.5f, 3, 3); g.DrawEllipse(p, q.X - 1.5f, q.Y - 1.5f, 3, 3); }
+        }
+    }
+
+    /// Soft rotating Rhodes cyan + amber Originium loading halo floating above head during Act.loading.
+    static void DrawLoadingHalo(Graphics g, Animator a, float hx, float top)
+    {
+        float cx = Math.Min(Math.Max(hx, 26f), Rig.CanvasW - 26f);
+        float cy = Math.Min(top + 18f, Rig.CanvasH - 18f);
+        float rx = 16.5f, ry = 7.2f;
+        float spin = a.time * 3.4f;
+        using (var track = Round(Fade(White, 0.55), 3.6f))
+            g.DrawEllipse(track, cx - rx, cy - ry, rx * 2, ry * 2);
+        using (var baseRing = Round(Fade(Style.Rgb("2A3340"), 0.55), 1.6f))
+            g.DrawEllipse(baseRing, cx - rx, cy - ry, rx * 2, ry * 2);
+
+        const int segs = 12;
+        for (int i = 0; i < segs; i++)
+        {
+            float q0 = spin + i * (float)(2 * Math.PI / segs);
+            float q1 = q0 + 0.34f;
+            float fade = (i + 1f) / segs;
+            Color col = i >= segs - 4 ? Style.Rgb("FFAD38") : Style.Rgb("4FC4EE");
+            var p0 = new PointF(cx + Cos(q0) * rx, cy + Sin(q0) * ry);
+            var p1 = new PointF(cx + Cos(q1) * rx, cy + Sin(q1) * ry);
+            using (var pen = Round(Fade(col, 0.25 + 0.72 * fade), 2.3f))
+                g.DrawLine(pen, p0, p1);
+        }
+        // Bright orbiting Originium diamond lead pip
+        float lx = cx + Cos(spin) * rx, ly = cy + Sin(spin) * ry;
+        DiamondSpark(g, lx, ly, 3.8f, 1.4f, Style.Rgb("FFF4CE"), Style.Rgb("FF9422"), Fade(White, 0.9), 1.6f);
+    }
+
+    /// Cursor semantic side badges: red-white × for no, cyan-white ? for help, and mini I / ↔ / + badges in minimal cursor mode.
+    static void DrawCursorBadge(Graphics g, Animator a, float hx, float top)
+    {
+        if (a.act == Act.fall || a.act == Act.sleep || a.act == Act.roll) return;
+        var k = a.cursorKind;
+        bool showNo = k == CursorKind.no;
+        bool showHelp = k == CursorKind.help;
+        bool showMin = a.minimalCursorBadge && (k == CursorKind.text || k == CursorKind.resize || k == CursorKind.cross);
+        if (!showNo && !showHelp && !showMin) return;
+
+        float side = Math.Cos(a.heading) > 0.1f ? -1f : 1f;
+        float bob = Sin(a.time * 6.0f) * 1.4f;
+        float bx = Math.Min(Math.Max(hx + side * 32f, 16f), Rig.CanvasW - 16f);
+        float by = Math.Min(Math.Max(top + 4f + bob, 22f), Rig.CanvasH - 16f);
+
+        if (showNo)
+        {
+            float r = 9.2f;
+            using (var halo = new SolidBrush(Fade(White, 0.96))) g.FillEllipse(halo, bx - r - 2.0f, by - r - 2.0f, (r + 2.0f) * 2, (r + 2.0f) * 2);
+            using (var fill = new SolidBrush(Style.Rgb("E84A5F"))) g.FillEllipse(fill, bx - r, by - r, r * 2, r * 2);
+            using (var rim = Round(Style.Rgb("1A1B20"), 1.35f)) g.DrawEllipse(rim, bx - r, by - r, r * 2, r * 2);
+            using (var xPen = Round(Style.Rgb("FFFFFF"), 2.4f))
+            {
+                g.DrawLine(xPen, bx - 4.0f, by - 4.0f, bx + 4.0f, by + 4.0f);
+                g.DrawLine(xPen, bx - 4.0f, by + 4.0f, bx + 4.0f, by - 4.0f);
+            }
+        }
+        else if (showHelp)
+        {
+            float r = 9.4f;
+            using (var halo = new SolidBrush(Fade(White, 0.96))) g.FillEllipse(halo, bx - r - 2.0f, by - r - 2.0f, (r + 2.0f) * 2, (r + 2.0f) * 2);
+            using (var fill = new SolidBrush(Style.Rgb("4FC4EE"))) g.FillEllipse(fill, bx - r, by - r, r * 2, r * 2);
+            using (var rim = Round(Style.Rgb("1A1B20"), 1.35f)) g.DrawEllipse(rim, bx - r, by - r, r * 2, r * 2);
+            Text(g, "?", bx, by - 0.3f, 12.5f, Style.Rgb("FFFFFF"), null, 0f);
+        }
+        else
+        {
+            // Minimal cursor mode lightweight side badge: I (text) / ↔ (resize) / + (cross)
+            float r = 8.0f;
+            using (var halo = new SolidBrush(Fade(White, 0.94))) g.FillEllipse(halo, bx - r - 1.8f, by - r - 1.8f, (r + 1.8f) * 2, (r + 1.8f) * 2);
+            using (var fill = new SolidBrush(Style.Rgb("1E242E"))) g.FillEllipse(fill, bx - r, by - r, r * 2, r * 2);
+            using (var rim = Round(Style.Rgb("4FC4EE"), 1.35f)) g.DrawEllipse(rim, bx - r, by - r, r * 2, r * 2);
+            using (var pen = Round(Style.Rgb("7BE0FF"), 1.8f))
+            {
+                if (k == CursorKind.text)
+                {
+                    g.DrawLine(pen, bx, by - 4.2f, bx, by + 4.2f);
+                    g.DrawLine(pen, bx - 2.6f, by + 4.2f, bx + 2.6f, by + 4.2f);
+                    g.DrawLine(pen, bx - 2.6f, by - 4.2f, bx + 2.6f, by - 4.2f);
+                }
+                else if (k == CursorKind.resize)
+                {
+                    g.DrawLine(pen, bx - 4.4f, by, bx + 4.4f, by);
+                    g.DrawLine(pen, bx - 4.4f, by, bx - 2.1f, by + 2.2f);
+                    g.DrawLine(pen, bx - 4.4f, by, bx - 2.1f, by - 2.2f);
+                    g.DrawLine(pen, bx + 4.4f, by, bx + 2.1f, by + 2.2f);
+                    g.DrawLine(pen, bx + 4.4f, by, bx + 2.1f, by - 2.2f);
+                }
+                else // cross
+                {
+                    g.DrawLine(pen, bx - 4.2f, by, bx + 4.2f, by);
+                    g.DrawLine(pen, bx, by - 4.2f, bx, by + 4.2f);
+                }
+            }
         }
     }
 
@@ -199,8 +305,8 @@ static class Effects
         g.Restore(st);
     }
 
-    /// Fat Bunny V5 middle-click egg: comic golden head-bonk spark (0.03..0.16s) followed by a GIANT glowing PRTS Originite Prime overhead (0.14..0.90s).
-    static void DrawGiantOriginium(Graphics g, Animator a, float hx, float top)
+    /// Fat Bunny V6 middle-click multi-drop egg: comic golden bonk spark (0.03..0.16s) followed by a GIANT glowing 3D Originite Prime, Orundum, or 120ml Sanity Potion overhead (0.14..0.90s).
+    static void DrawGiantEgg(Graphics g, Animator a, float hx, float top)
     {
         float t = a.t;
 
@@ -221,7 +327,7 @@ static class Effects
             }
         }
 
-        // 2. Giant glowing PRTS Originite Prime popping up proudly above her head (t = 0.14..0.90s)
+        // 2. Giant glowing 3D PRTS drop popping up proudly above her head (t = 0.14..0.90s)
         if (t < 0.14f || t > 0.90f) return;
 
         float popScale = 1f, rise = 0f, bob = 0f, tilt = 0f, exitScale = 1f, alpha = 1f;
@@ -238,7 +344,7 @@ static class Effects
             float u = t - 0.28f;
             popScale = 1f + 0.032f * Sin(u * 15f);
             bob = Sin(u * 11f) * 2.5f;
-            tilt = Sin(u * 7.5f) * 0.065f;
+            tilt = Sin(u * 7.5f) * 0.075f;
         }
         else
         {
@@ -249,21 +355,40 @@ static class Effects
         }
         if (alpha <= 0.02f) return;
 
-        float scale = 2.22f * popScale * exitScale;
-        float cx = Math.Min(Math.Max(hx, 44f), Rig.CanvasW - 44f);
-        float maxCy = Rig.CanvasH - Math.Max(38f, 17.2f * scale);
+        EggDrop drop = a.eggDrop == EggDrop.random ? EggDrop.originium : a.eggDrop;
+        float baseScale = drop == EggDrop.originium ? 2.22f : 2.15f;
+        float scale = baseScale * popScale * exitScale;
+        float cx = Math.Min(Math.Max(hx, 46f), Rig.CanvasW - 46f);
+        float maxCy = Rig.CanvasH - Math.Max(40f, 17.5f * scale);
         float cy = Math.Min(top + 34f + rise + bob, maxCy);
 
-        // Warm golden radiant aura + luminous halo ring + delicate rays behind crystal
+        // Theme aura palette per drop: golden-amber (Originite Prime), crimson-gold gacha (Orundum), fiery-orange charge (Sanity Potion)
+        Color cOuter, cInner, cRingOut, cRingIn, cRay, cSparkFill, cSparkRim;
+        if (drop == EggDrop.orundum)
+        {
+            cOuter = Style.Rgb("D81E28"); cInner = Style.Rgb("FF6E54"); cRingOut = Style.Rgb("E83430");
+            cRingIn = Style.Rgb("FFE8B6"); cRay = Style.Rgb("FFD175"); cSparkFill = Style.Rgb("FFF0CC"); cSparkRim = Style.Rgb("E83428");
+        }
+        else if (drop == EggDrop.sanity)
+        {
+            cOuter = Style.Rgb("FF6414"); cInner = Style.Rgb("FFD05E"); cRingOut = Style.Rgb("FF8A1E");
+            cRingIn = Style.Rgb("FFF6D4"); cRay = Style.Rgb("FFE48C"); cSparkFill = Style.Rgb("FFF6D0"); cSparkRim = Style.Rgb("FF7614");
+        }
+        else
+        {
+            cOuter = Style.Rgb("FF9E22"); cInner = Style.Rgb("FFD966"); cRingOut = Style.Rgb("FFAC2E");
+            cRingIn = Style.Rgb("FFF5CC"); cRay = Style.Rgb("FFE285"); cSparkFill = Style.Rgb("FFF5C4"); cSparkRim = Style.Rgb("FFA428");
+        }
+
         float pulse = 0.90f + 0.10f * Sin(a.time * 12f);
         float haloR = 14.0f * scale * pulse;
-        using (var outerGlow = new SolidBrush(Fade(Style.Rgb("FF9E22"), alpha * 0.18f)))
+        using (var outerGlow = new SolidBrush(Fade(cOuter, alpha * 0.20f)))
             g.FillEllipse(outerGlow, cx - haloR * 1.18f, cy - haloR * 1.18f, haloR * 2.36f, haloR * 2.36f);
-        using (var innerGlow = new SolidBrush(Fade(Style.Rgb("FFD966"), alpha * 0.24f)))
+        using (var innerGlow = new SolidBrush(Fade(cInner, alpha * 0.24f)))
             g.FillEllipse(innerGlow, cx - haloR * 0.94f, cy - haloR * 0.94f, haloR * 1.88f, haloR * 1.88f);
-        using (var ringOut = Round(Fade(Style.Rgb("FFAC2E"), alpha * 0.58f), 2.8f))
+        using (var ringOut = Round(Fade(cRingOut, alpha * 0.62f), 2.8f))
             g.DrawEllipse(ringOut, cx - haloR, cy - haloR, haloR * 2f, haloR * 2f);
-        using (var ringIn = Round(Fade(Style.Rgb("FFF5CC"), alpha * 0.80f), 1.2f))
+        using (var ringIn = Round(Fade(cRingIn, alpha * 0.82f), 1.2f))
             g.DrawEllipse(ringIn, cx - haloR, cy - haloR, haloR * 2f, haloR * 2f);
 
         for (int i = 0; i < 8; i++)
@@ -273,25 +398,31 @@ static class Effects
             float ux = Cos(q), uy = Sin(q);
             float x1 = Math.Min(Math.Max(cx + ux * r1, 5f), Rig.CanvasW - 5f);
             float y1 = Math.Min(Math.Max(cy + uy * r1, 5f), Rig.CanvasH - 5f);
-            using (var ray = Round(Fade(Style.Rgb("FFE285"), alpha * (i % 2 == 0 ? 0.78f : 0.50f)), i % 2 == 0 ? 1.6f : 1.1f))
+            using (var ray = Round(Fade(cRay, alpha * (i % 2 == 0 ? 0.78f : 0.50f)), i % 2 == 0 ? 1.6f : 1.1f))
                 g.DrawLine(ray, cx + ux * r0, cy + uy * r0, x1, y1);
         }
 
-        // Giant PRTS Originite Prime crystal (direct vector draw at full opacity, smooth alpha-faded bitmap on pop-in/out)
+        void PaintDrop(Graphics tg, float px, float py, float sc)
+        {
+            if (drop == EggDrop.orundum) Toys.DrawOrundum(tg, px, py, sc, tilt, a.time);
+            else if (drop == EggDrop.sanity) Toys.DrawSanityPotion(tg, px, py, sc, tilt, a.time);
+            else Toys.DrawOriginium(tg, px, py, sc, tilt, a.time);
+        }
+
         if (alpha >= 0.98f)
         {
-            Toys.DrawOriginium(g, cx, cy, scale, tilt, a.time);
+            PaintDrop(g, cx, cy, scale);
         }
         else
         {
             const int px = 160;
-            float half = 18f * scale;
+            float half = 18.5f * scale;
             using (var tmp = new Bitmap(px, px, PixelFormat.Format32bppPArgb))
             {
                 using (var tg = Graphics.FromImage(tmp))
                 {
-                    Setup(tg, px, px / 36f);
-                    Toys.DrawOriginium(tg, 18f, 18f, 1f, tilt, a.time);
+                    Setup(tg, px, px / 37f);
+                    PaintDrop(tg, 18.5f, 18.5f, 1f);
                 }
                 using (var ia = new ImageAttributes())
                 {
@@ -301,7 +432,7 @@ static class Effects
             }
         }
 
-        // 4 twinkling golden-white diamond sparkles orbiting the giant crystal
+        // 4 twinkling themed diamond sparkles orbiting the giant drop
         for (int i = 0; i < 4; i++)
         {
             double ang = i * (Math.PI / 2.0) + 0.55 + a.time * 1.6;
@@ -310,7 +441,7 @@ static class Effects
             float sx = Math.Min(Math.Max(cx + Cos(ang) * dist, 7f), Rig.CanvasW - 7f);
             float sy = Math.Min(Math.Max(cy + Sin(ang) * dist * 0.92f, 7f), Rig.CanvasH - 7f);
             float sr = (3.4f + 2.4f * tw) * Math.Min(1.15f, popScale * exitScale);
-            DiamondSpark(g, sx, sy, sr, sr * 0.36f, Fade(Style.Rgb("FFF5C4"), alpha * tw), Fade(Style.Rgb("FFA428"), alpha * tw * 0.9f), Fade(White, alpha * tw * 0.85f), 1.6f);
+            DiamondSpark(g, sx, sy, sr, sr * 0.36f, Fade(cSparkFill, alpha * tw), Fade(cSparkRim, alpha * tw * 0.9f), Fade(White, alpha * tw * 0.85f), 1.6f);
         }
     }
 

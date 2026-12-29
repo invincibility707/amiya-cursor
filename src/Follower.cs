@@ -11,9 +11,14 @@ struct MouseSample
     public P2 p;
     public bool left, right, other;                     // currently held
     public int leftClicks, rightClicks, otherClicks;    // new presses since last frame
+    public int x1Clicks, x2Clicks;                      // mouse side buttons (XButton1 / XButton2)
     public double scroll;
     public float? volume;                               // set when the volume just changed
     public bool busy, small, typed;
+    public CursorKind cursorKind;
+    public P2? tossedToy;                               // logical coords (y up) of desktop tossed toy when free
+    public EggDrop eggDrop;
+    public bool minimalCursorBadge;
 }
 
 /// Decides what the character does and where it stands. Position is the character's feet.
@@ -31,8 +36,10 @@ sealed class Follower
     public Animal animal = Animal.fatBunny;
     public Func<string> pickQuote = null;
     public Act? cue;                    // set for the one frame where a move with a sound begins
+    public P2? battedToy;               // set for 1 frame when the pet bats the desktop tossed toy (direction vector, y up)
+    public bool chasingToy;             // true while chasing/playing with the desktop tossed toy
     P2? last, trail, downAt;            // trail: dragged behind the pointer like a leash, so it faces where it is going
-    double velocity, scrollIdle = 9, dirX, runX, runStart, clock, cooldown, nextStretch = 14, chaseSpeed, bubbleCooldown;
+    double velocity, scrollIdle = 9, dirX, runX, runStart, clock, cooldown, nextStretch = 14, chaseSpeed, bubbleCooldown, toyBatCooldown;
     float wanted = -2.3f; bool dragging, catchingUp;
     readonly List<(double at, double speed)> reversals = new List<(double, double)>();
 
@@ -58,13 +65,21 @@ sealed class Follower
     public void step(double dt, MouseSample m)
     {
         anim.animal = animal;
-        clock += dt; cooldown -= dt; bubbleCooldown -= dt; cue = null;
+        anim.cursorKind = m.cursorKind;
+        anim.minimalCursorBadge = m.minimalCursorBadge;
+        clock += dt; cooldown -= dt; bubbleCooldown -= dt; toyBatCooldown = Math.Max(0, toyBatCooldown - dt);
+        cue = null; battedToy = null;
         var from = last ?? m.p; last = m.p;
         double dx = m.p.x - from.x, moved = hypot(dx, m.p.y - from.y), wasIdle = idle;
-        if (moved > 0.5 || m.leftClicks + m.rightClicks + m.otherClicks > 0 || m.scroll != 0) idle = 0; else idle += dt;
+        if (moved > 0.5 || m.leftClicks + m.rightClicks + m.otherClicks + m.x1Clicks + m.x2Clicks > 0 || m.scroll != 0) idle = 0; else idle += dt;
         if (idle < wasIdle) nextStretch = random(12, 17);
         if (idle == 0 || m.typed) { if (calm > 0) { playFrom = random(11, 14); playFor = random(14, 20); } calm = 0; } else calm += dt;
-        shrink += ((m.small ? 0.62 : 1) - shrink) * (1 - Math.Exp(-12 * dt));
+
+        double targetShrink = m.small ? 0.62
+            : (m.cursorKind == CursorKind.text || m.cursorKind == CursorKind.cross) ? 0.74
+            : m.cursorKind == CursorKind.custom ? 0.78
+            : 1.0;
+        shrink += (targetShrink - shrink) * (1 - Math.Exp(-12 * dt));
         double k = size * shrink; var act = anim.act;
         bool dizzy = act == Act.fall && !anim.finished;
         bool purring = act == Act.purr && !anim.finished;
@@ -99,7 +114,18 @@ sealed class Follower
             }
         }
 
-        // Where to look and stand: paws just behind the pointer.
+        // Autonomous chase & play with a desktop tossed toy once the mouse rests for >= 2.5s.
+        bool hasToyTarget = m.tossedToy is P2
+            && idle >= 2.5
+            && !dizzy && !purring && !catchingUp && !dragging && !m.left && !m.right && !m.other && !m.typed
+            && act != Act.sleep && act != Act.fall && act != Act.roll
+            && shake == null
+            && m.leftClicks == 0 && m.rightClicks == 0 && m.otherClicks == 0 && m.x1Clicks == 0 && m.x2Clicks == 0
+            && m.scroll == 0 && m.volume == null;
+        chasingToy = hasToyTarget;
+        P2 toyPt = m.tossedToy ?? default;
+
+        // Where to look and stand: paws just behind the pointer (or behind the chased toy).
         P2 to = new P2(m.p.x - pos.x, m.p.y - pos.y); double dist = hypot(to.x, to.y);
         // Entering recovery from dizzy stun: if the pointer moved away, dash back at a natural capped sprint speed.
         if (act == Act.fall && anim.finished && !catchingUp)
@@ -115,6 +141,12 @@ sealed class Follower
             idle = 0; calm = 0;
             // Continuously aim directly from feet toward the live cursor across 360 degrees.
             if (dist > 1e-3) wanted = (float)Math.Atan2(to.y / 0.62, to.x);
+        }
+        else if (chasingToy)
+        {
+            calm = 0;
+            double tx = toyPt.x - pos.x, ty = toyPt.y - pos.y;
+            if (hypot(tx, ty) > 1e-3) wanted = (float)Math.Atan2(ty / 0.62, tx);
         }
         else if (leash > reachLeash)
         {
@@ -137,6 +169,7 @@ sealed class Follower
 
         var g = Rig.ProjectGround(cos(anim.heading) * 33, sin(anim.heading) * 33);
         double ex = m.p.x - g.x * k - pos.x, ey = m.p.y - (g.y * k - 1) - pos.y, err = hypot(ex, ey), speed = 0;
+        double toyDist = 0, toyErr = 0;
         gap = dist;
 
         if (dizzy)
@@ -164,6 +197,21 @@ sealed class Follower
                 trail = m.p;
                 anim.jiggle(-1.8f);
                 MaybeBubble();
+            }
+        }
+        else if (chasingToy)
+        {
+            double tx = toyPt.x - pos.x, ty = toyPt.y - pos.y;
+            toyDist = hypot(tx, ty);
+            double tex = toyPt.x - g.x * k - pos.x, tey = toyPt.y - (g.y * k - 1) - pos.y;
+            toyErr = hypot(tex, tey);
+            if (toyDist > 36 * k && toyErr > 1e-6)
+            {
+                double maxToyChase = 540.0 * Math.Max(0.85, k);
+                double stepDist = Math.Min(toyErr, Math.Min(toyErr * (1 - Math.Exp(-8.5 * dt)), maxToyChase * dt));
+                pos.x += tex / toyErr * stepDist;
+                pos.y += tey / toyErr * stepDist;
+                speed = stepDist / dt;
             }
         }
         else
@@ -199,18 +247,37 @@ sealed class Follower
             if (m.leftClicks > 0) downAt = m.p;
             if (!m.left) { downAt = null; dragging = false; } else if (downAt is P2 d && hypot(m.p.x - d.x, m.p.y - d.y) > 6) dragging = true;
             scrollIdle = m.scroll != 0 ? 0 : scrollIdle + dt;
-            bool moving = unit > 26 || err > 9 * k;
+            bool moving = unit > 26 || (!chasingToy && err > 9 * k);
             if (shake is Act s)
             {
-                catchingUp = false; chaseSpeed = 0;
+                catchingUp = false; chaseSpeed = 0; chasingToy = false;
                 if (s == Act.fall) { anim.heading = cos(anim.heading) <= 0 ? -2.75f : -0.4f; wanted = anim.heading; }
                 Hit(s);
                 if (s == Act.purr) MaybeBubble();
             }
-            else if (m.leftClicks > 0) { catchingUp = false; chaseSpeed = 0; Hit(Act.leftPaw); if (random(0, 1) < 0.14) MaybeBubble(); }
-            else if (m.rightClicks > 0) { catchingUp = false; chaseSpeed = 0; Hit(Act.rightPaw); if (random(0, 1) < 0.14) MaybeBubble(); }
-            else if (m.otherClicks > 0) { catchingUp = false; chaseSpeed = 0; Hit(Act.bothPaws); if (random(0, 1) < 0.18) MaybeBubble(); }
-            else if (dragging) { catchingUp = false; chaseSpeed = 0; anim.play(Act.drag); }
+            else if (m.leftClicks > 0) { catchingUp = false; chaseSpeed = 0; chasingToy = false; Hit(Act.leftPaw); if (random(0, 1) < 0.14) MaybeBubble(); }
+            else if (m.rightClicks > 0) { catchingUp = false; chaseSpeed = 0; chasingToy = false; Hit(Act.rightPaw); if (random(0, 1) < 0.14) MaybeBubble(); }
+            else if (m.otherClicks > 0)
+            {
+                catchingUp = false; chaseSpeed = 0; chasingToy = false;
+                anim.eggDrop = Animator.ResolveEggDrop(m.eggDrop);
+                Hit(Act.bothPaws);
+                if (random(0, 1) < 0.18) MaybeBubble();
+            }
+            else if (m.x1Clicks > 0)
+            {
+                catchingUp = false; chaseSpeed = 0; chasingToy = false;
+                Hit(Act.purr);
+                MaybeBubble();
+            }
+            else if (m.x2Clicks > 0)
+            {
+                catchingUp = false; chaseSpeed = 0; chasingToy = false;
+                anim.loudness = 0.85f;
+                if (pickQuote != null) { string q = pickQuote(); if (!string.IsNullOrEmpty(q)) anim.sayText = q; }
+                Hit(Act.meow);
+            }
+            else if (dragging) { catchingUp = false; chaseSpeed = 0; chasingToy = false; anim.play(Act.drag); }
             else if (m.volume is float v)
             {
                 anim.loudness = v; bool again = act == Act.meow;
@@ -219,6 +286,21 @@ sealed class Follower
                 if (again) anim.step(0.13f);        // already talking: skip the pop-in
             }
             else if (catchingUp) anim.play(Act.run);
+            else if (chasingToy)
+            {
+                if (toyDist <= 42 * k && toyBatCooldown <= 0 && (act.Duration() == null || anim.finished))
+                {
+                    double tx = toyPt.x - pos.x, ty = toyPt.y - pos.y, bn = Math.Max(hypot(tx, ty), 1e-3);
+                    double ux = tx / bn, uy = ty / bn, jitter = random(-0.35, 0.35);
+                    battedToy = new P2(ux * Math.Cos(jitter) - uy * Math.Sin(jitter), ux * Math.Sin(jitter) + uy * Math.Cos(jitter));
+                    toyBatCooldown = 1.6;
+                    Hit(random(0, 1) < 0.5 ? Act.leftPaw : Act.rightPaw);
+                    MaybeBubble();
+                }
+                else if (act.Duration() != null && !anim.finished) { }
+                else if (unit > 26 || toyErr > 10 * k) anim.play(unit > 180 ? Act.run : Act.walk);
+                else anim.play(Act.idle);
+            }
             else if (act.Duration() != null && !anim.finished && !(moving && (act == Act.stretch || act == Act.wake) && dist > 70 * k)) { }
             else if (scrollIdle < 0.32 && (Math.Abs(m.scroll) > 0 || act == Act.roll)) { if (act != Act.roll) cue = Act.roll; anim.play(Act.roll); }
             else if (moving)
@@ -226,7 +308,7 @@ sealed class Follower
                 if (act == Act.sleep && anim.t > 3 && dist < 90 * k) anim.play(Act.wake);
                 else anim.play(unit > (act == Act.run ? 190 : 260) ? Act.run : Act.walk);
             }
-            else if (m.busy) anim.play(Act.loading);
+            else if (m.busy || m.cursorKind == CursorKind.busy) anim.play(Act.loading);
             else if (act == Act.sleep && idle < 0.1) anim.play(Act.wake);
             else if (idle > (toy == Plaything.none ? 40 : 80) && allowSleep) anim.play(Act.sleep);
             else if (toy != Plaything.none && calm > playFrom)
@@ -243,5 +325,5 @@ sealed class Follower
         if (m.scroll != 0 && !dizzy) anim.rollSpeed = clamp((float)Math.Abs(m.scroll) * 1.1f + 4, 4, 16) * (m.scroll > 0 ? -1 : 1);
         anim.step((float)dt);
     }
-    public void jump(P2 p) { pos = p; last = p; trail = null; catchingUp = false; chaseSpeed = 0; anim.sprinting = false; }
+    public void jump(P2 p) { pos = p; last = p; trail = null; catchingUp = false; chaseSpeed = 0; chasingToy = false; battedToy = null; toyBatCooldown = 0; anim.sprinting = false; }
 }

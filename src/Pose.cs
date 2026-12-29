@@ -92,6 +92,18 @@ sealed class Animator
     public float sayT = 0;
     public int quoteIndex = 0;
 
+    // V6 cursor semantic state & middle-click drop configuration
+    public CursorKind cursorKind = CursorKind.normal;
+    public bool minimalCursorBadge = false;
+    public EggDrop eggDrop = EggDrop.originium;
+
+    public static EggDrop ResolveEggDrop(EggDrop cfg)
+    {
+        if (cfg != EggDrop.random) return cfg;
+        int k = (int)random(0, 3);
+        return k == 0 ? EggDrop.originium : k == 1 ? EggDrop.orundum : EggDrop.sanity;
+    }
+
     public bool finished => act.Duration() is float d && t >= d;
 
     public void Say(string text)
@@ -374,6 +386,25 @@ sealed class Animator
         if (act == Act.idle || act == Act.sit || act == Act.walk || act == Act.loading || act == Act.play) {
             if (time > blinkAt) { p.eyeOpen = 0; }
             if (time > twitchAt) { p.earBack += 0.3f; }
+        }
+        // V6 lightweight cursor semantic micro-motions
+        if (act != Act.fall && act != Act.sleep && act != Act.roll && act != Act.play)
+        {
+            switch (cursorKind)
+            {
+                case CursorKind.hand:
+                    p.earBack -= 0.14f; p.headPitch += 0.10f;
+                    break;
+                case CursorKind.no:
+                    p.headYaw += sin(time * 16f) * 0.24f; p.earBack += 0.35f;
+                    break;
+                case CursorKind.resize:
+                    p.squash -= 0.045f; p.earBack += 0.18f;
+                    break;
+                case CursorKind.help:
+                    p.headRoll += 0.25f;
+                    break;
+            }
         }
         return p;
     }

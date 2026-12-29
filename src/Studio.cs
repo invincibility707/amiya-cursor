@@ -179,7 +179,7 @@ sealed class Studio : Window
         var d = new Microsoft.Win32.SaveFileDialog { FileName = "my-language.json", Filter = "JSON|*.json" }; if (d.ShowDialog(this) != true) return;
         Try(() => { System.IO.File.WriteAllText(d.FileName, Lang.Template()); System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + d.FileName + "\""); Tell(L("language.created")); });
     }
-    void Play(Act a) { act = a; Colours(); if (a == Act.play) anim.toys = Toys.Read(model.set.toy); anim.play(a, true); }
+    void Play(Act a) { act = a; Colours(); if (a == Act.play) anim.toys = Toys.Read(model.set.toy); if (a == Act.bothPaws) anim.eggDrop = Animator.ResolveEggDrop(model.EffectiveEggDrop); anim.play(a, true); }
     /// The chosen design colours the whole window.
     void Colours()
     {
@@ -391,7 +391,32 @@ sealed class Studio : Window
         {
             Slide(L("edit.edgeWidth"), "edge", 0, 2, x => x.outlineWidth, (x, v) => x.outlineWidth = (float)v); Tint(L("edit.edgeColour"), x => x.outline, (x, v) => x.outline = v);
             Words(L("edit.says"), x => x.Says, (x, v) => { if (v != x.Says) x.word = v; }, 10); Tint(L("edit.hearts"), x => x.accent, (x, v) => x.accent = v);
+            VoiceRow();
         }
+    }
+    void VoiceRow()
+    {
+        var box = new StackPanel();
+        var status = new TextBlock { FontSize = 11.5, Foreground = Soft, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+        var btns = new StackPanel { Orientation = Orientation.Horizontal };
+        var pick = Pill("edit.voicePick", ChooseVoice, false); pick.Background = Toy.B("000000", 0.08);
+        var clear = Pill("edit.voiceClear", () => model.ClearVoice(), false); clear.Background = Toy.B("000000", 0.08); clear.Margin = new Thickness(8, 0, 0, 0);
+        btns.Children.Add(pick); btns.Children.Add(clear);
+        box.Children.Add(status); box.Children.Add(btns);
+        updates.Add(s =>
+        {
+            bool has = !string.IsNullOrEmpty(s.voiceFile);
+            status.Text = has ? L("edit.voiceCustom", "file", System.IO.Path.GetFileName(s.voiceFile)) : L("edit.voiceDefault");
+            clear.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+        });
+        Row(L("edit.voice"), box);
+    }
+    void ChooseVoice()
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Title = L("voice.pick"), Filter = L("voice.files").Replace("|", "") + "|*.wav" };
+        if (d.ShowDialog(this) != true) return;
+        if (!model.UseVoice(d.FileName, out var err))
+            System.Windows.MessageBox.Show(this, err ?? L("voice.bad"), "Amiya Cursor", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
     static string Last(string v) { var e = System.Globalization.StringInfo.GetTextElementEnumerator(v); string l = ""; while (e.MoveNext()) { var t = e.GetTextElement(); l = l.EndsWith("\u200D") || t == "\uFE0F" || t == "\u200D" || t.StartsWith("\u200D") ? l + t : t; } return l; }
     void ChoosePicture()
@@ -404,24 +429,176 @@ sealed class Studio : Window
 
     void CursorForm()
     {
-        var c = model.set; PlaySlider vol = null; UniformGrid dotRow = null; TextBlock shortcutNote = null;
+        var c = model.set; PlaySlider vol = null; UniformGrid dotRow = null, takeoverRow = null; TextBlock shortcutNote = null;
         PlaySlider Level(string t, string bit, double lo, double hi, Func<double> get, Action<double> put) => Slide(t, bit, lo, hi, s => get(), v => { put(v); model.SaveSoon(); });
         void Line() => side.Children.Add(new Border { Height = 1, Background = Toy.B("000000", 0.1), Margin = new Thickness(0, 4, 0, 12) });
         Level(L("cursor.size"), "size", 36, 150, () => c.size, v => c.size = v); Level(L("cursor.opacity"), "opacity", 0.3, 1, () => c.opacity, v => c.opacity = v); Line(); ToyTiles(); Line();
-        Check(L("cursor.hideArrow"), () => c.hidePointer, v => { c.hidePointer = v; if (dotRow != null) dotRow.IsEnabled = v; model.SaveSoon(); });
+        EggDropTiles(); Line();
+        Check(L("cursor.hideArrow"), () => c.hidePointer, v => { c.hidePointer = v; if (takeoverRow != null) takeoverRow.IsEnabled = v; if (dotRow != null) dotRow.IsEnabled = v; model.SaveSoon(); });
+        takeoverRow = TakeoverTiles(); takeoverRow.IsEnabled = c.hidePointer;
         dotRow = DotStyleTiles(); dotRow.IsEnabled = c.hidePointer;
         Check(L("cursor.typing"), () => c.hideTyping, v => { c.hideTyping = v; model.SaveSoon(); });
         Check(L("cursor.naps"), () => c.naps, v => { c.naps = v; model.SaveSoon(); });
         Check(L("cursor.hideCapture"), () => c.hideFromCapture, v => { c.hideFromCapture = v; model.SaveSoon(); });
         Check(L("cursor.bubbles"), () => c.occasionalBubbles, v => { c.occasionalBubbles = v; model.SaveSoon(); }); Line();
+        FpsCapTiles();
+        Check(L("cursor.batterySaver"), () => c.batterySaver, v => { c.batterySaver = v; model.SaveSoon(); }); Line();
         Level(L("cursor.shakeSensitivity"), "head", 0.5, 2.0, () => c.shakeSensitivity, v => c.shakeSensitivity = Math.Round(v, 2)); Line();
         Check(L("cursor.sounds"), () => c.sounds, v => { c.sounds = v; vol.IsEnabled = v; model.SaveSoon(); model.Sound(Act.meow); });
         vol = Level(L("cursor.volume"), "volume", 0.05, 1, () => c.soundVolume, v => { c.soundVolume = v; model.Sound(Act.meow); }); vol.IsEnabled = c.sounds; Line();
+        PausedAppsRow(); Line();
         HotkeyRow(() => { if (shortcutNote != null) shortcutNote.Text = L("cursor.shortcut", "keys", c.hotkey); }); Line();
-        Check(L("cursor.login"), () => model.AtLogin, v => { try { model.AtLogin = v; } catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { System.Windows.MessageBox.Show(this, L("cursor.loginRefused", "reason", e.Message), "Amiya Cursor"); } Fill(); }); Line();
+        Check(L("cursor.login"), () => model.AtLogin, v => { try { model.AtLogin = v; } catch (Exception e) when (e is UnauthorizedAccessException || e is System.Security.SecurityException) { System.Windows.MessageBox.Show(this, L("cursor.loginRefused", "reason", e.Message), "Amiya Cursor"); } Fill(); });
+        Note(L("cursor.adminNote")); Line();
         Head(L("cursor.reactsTitle"));
-        Note(string.Join("\n", new[] { "click", "drag", "scroll", "volume", "gentle", "hard", "opening", "alone" }.Select(k => L("reacts." + k))));
+        Note(string.Join("\n", new[] { "click", "drag", "scroll", "side", "volume", "gentle", "hard", "opening", "alone" }.Select(k => L("reacts." + k))));
         shortcutNote = Note(L("cursor.shortcut", "keys", c.hotkey));
+    }
+
+    UniformGrid TakeoverTiles()
+    {
+        var grid = new UniformGrid { Columns = 3 };
+        var opts = new[] { "allTheme", "allMinimal", "arrowOnly" };
+        var items = new List<Tuple<Button, Border, TextBlock, string>>();
+        foreach (var opt in opts)
+        {
+            string k = opt;
+            var l = new TextBlock { Text = L("takeover." + k), FontSize = 11, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            var f = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(5, 7, 5, 7), Child = l };
+            var b = Bare(f, () => { model.set.cursorTakeover = k; model.SaveSoon(); Fill(); });
+            b.Tag = "tile"; b.Margin = new Thickness(0, 0, 6, 0); AutomationProperties.SetName(b, L("cursor.takeover") + ": " + L("takeover." + k));
+            grid.Children.Add(b); items.Add(Tuple.Create(b, f, l, k));
+        }
+        updates.Add(s =>
+        {
+            string eff = model.EffectiveTakeover;
+            foreach (var it in items)
+            {
+                bool on = eff == it.Item4;
+                it.Item2.Background = Toy.B(on ? Toy.Accent(model) : Toy.Tile(model));
+                it.Item3.Foreground = on ? Ink : Dark;
+                it.Item3.FontWeight = on ? FontWeights.Bold : FontWeights.Normal;
+                AutomationProperties.SetItemStatus(it.Item1, on ? L("state.on") : "");
+            }
+        });
+        Row(L("cursor.takeover"), grid); grid.Margin = new Thickness(0, 0, -6, 11);
+        return grid;
+    }
+
+    void EggDropTiles()
+    {
+        var grid = new UniformGrid { Columns = 4 };
+        var specs = new[] { (EggDrop.originium, Plaything.originium), (EggDrop.orundum, Plaything.orundum), (EggDrop.sanity, Plaything.sanity), (EggDrop.random, Plaything.any) };
+        var items = new List<Tuple<Button, Border, TextBlock, EggDrop>>();
+        foreach (var sp in specs)
+        {
+            var k = sp.Item1; string name = L("egg." + k);
+            var l = new TextBlock { Text = name, FontSize = 10, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
+            var p = new StackPanel(); p.Children.Add(new Image { Source = Source(Toys.Picture(sp.Item2, 76)), Width = 38, Height = 38 }); p.Children.Add(l);
+            var f = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(2, 4, 2, 5), Child = p };
+            var b = Bare(f, () => { model.set.eggDrop = k.ToString(); model.SaveSoon(); anim.eggDrop = Animator.ResolveEggDrop(k); Play(Act.bothPaws); Fill(); });
+            b.Tag = "tile"; b.Margin = new Thickness(0, 0, 5, 5); AutomationProperties.SetName(b, L("cursor.eggDrop") + ": " + name);
+            grid.Children.Add(b); items.Add(Tuple.Create(b, f, l, k));
+        }
+        updates.Add(s =>
+        {
+            var eff = model.EffectiveEggDrop;
+            foreach (var it in items)
+            {
+                bool on = eff == it.Item4;
+                it.Item2.Background = Toy.B(on ? Toy.Accent(model) : Toy.Tile(model));
+                it.Item3.Foreground = on ? Ink : Dark;
+                it.Item3.FontWeight = on ? FontWeights.Bold : FontWeights.Normal;
+                AutomationProperties.SetItemStatus(it.Item1, on ? L("state.on") : "");
+            }
+        });
+        Row(L("cursor.eggDrop"), grid); grid.Margin = new Thickness(0, 0, -5, 6);
+    }
+
+    void FpsCapTiles()
+    {
+        var grid = new UniformGrid { Columns = 3 };
+        var opts = new[] { (0, L("fps.auto")), (120, "120 FPS"), (60, "60 FPS") };
+        var items = new List<Tuple<Button, Border, TextBlock, int>>();
+        foreach (var opt in opts)
+        {
+            int cap = opt.Item1; string label = opt.Item2;
+            var l = new TextBlock { Text = label, FontSize = 11.5, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            var f = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(6, 7, 6, 7), Child = l };
+            var b = Bare(f, () => { model.set.fpsCap = cap; model.SaveSoon(); Fill(); });
+            b.Tag = "tile"; b.Margin = new Thickness(0, 0, 6, 0); AutomationProperties.SetName(b, L("cursor.fpsCap") + ": " + label);
+            grid.Children.Add(b); items.Add(Tuple.Create(b, f, l, cap));
+        }
+        updates.Add(s =>
+        {
+            int eff = model.set.fpsCap == 60 || model.set.fpsCap == 120 ? model.set.fpsCap : 0;
+            foreach (var it in items)
+            {
+                bool on = eff == it.Item4;
+                it.Item2.Background = Toy.B(on ? Toy.Accent(model) : Toy.Tile(model));
+                it.Item3.Foreground = on ? Ink : Dark;
+                it.Item3.FontWeight = on ? FontWeights.Bold : FontWeights.Normal;
+                AutomationProperties.SetItemStatus(it.Item1, on ? L("state.on") : "");
+            }
+        });
+        Row(L("cursor.fpsCap"), grid); grid.Margin = new Thickness(0, 0, -6, 11);
+    }
+
+    void PausedAppsRow()
+    {
+        var box = new StackPanel();
+        var pillsUI = new List<Tuple<Border, TextBlock, string>>();
+        void RefreshPausedPills()
+        {
+            foreach (var it in pillsUI)
+            {
+                bool on = model.IsPausedApp(it.Item3);
+                it.Item1.Background = Toy.B(on ? Toy.Accent(model) : Toy.Tile(model));
+                it.Item2.Foreground = on ? Ink : Dark;
+                it.Item2.FontWeight = on ? FontWeights.Bold : FontWeights.Normal;
+            }
+        }
+        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var reset = Bare(new Border { Height = 30, CornerRadius = new CornerRadius(10), Background = Toy.B("000000", 0.08), Padding = new Thickness(9, 0, 9, 0), Child = new TextBlock { Text = L("cursor.pausedReset"), FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center } }, () =>
+        {
+            model.set.pausedApps = Model.DefaultPausedApps; model.SaveSoon(); Fill();
+        });
+        reset.Margin = new Thickness(6, 0, 0, 0);
+        DockPanel.SetDock(reset, Dock.Right);
+        var tb = new TextBox { Height = 30, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(7, 0, 7, 0), BorderBrush = Toy.B("000000", 0.2) };
+        tb.Resources.Add(typeof(Border), new System.Windows.Style(typeof(Border)) { Setters = { new Setter(Border.CornerRadiusProperty, new CornerRadius(10)) } });
+        tb.TextChanged += (o, e) => { if (!filling) { model.set.pausedApps = tb.Text; model.SaveSoon(); RefreshPausedPills(); } };
+        top.Children.Add(reset); top.Children.Add(tb);
+        box.Children.Add(top);
+
+        var presets = new[] { "mstsc", "ToDesk", "SunloginClient", "Photoshop", "Blender" };
+        var wrap = new WrapPanel();
+        void TogglePreset(string appName)
+        {
+            var list = (model.set.pausedApps ?? "").Split(new[] { ',', ';', '；', '，', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+            int removed = list.RemoveAll(x => string.Equals(x.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? x.Substring(0, x.Length - 4) : x, appName, StringComparison.OrdinalIgnoreCase));
+            if (removed == 0) list.Add(appName);
+            model.set.pausedApps = string.Join(",", list);
+            model.SaveSoon(); Fill();
+        }
+        foreach (var preset in presets)
+        {
+            string appName = preset;
+            var l = new TextBlock { Text = appName, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+            var f = new Border { CornerRadius = new CornerRadius(11), Padding = new Thickness(9, 4, 9, 4), Child = l };
+            var b = Bare(f, () => TogglePreset(appName));
+            b.Margin = new Thickness(0, 0, 5, 5); AutomationProperties.SetName(b, L("cursor.pausedApps") + ": " + appName);
+            wrap.Children.Add(b); pillsUI.Add(Tuple.Create(f, l, appName));
+        }
+        box.Children.Add(wrap);
+        updates.Add(s =>
+        {
+            string cur = model.set.pausedApps ?? "";
+            if (tb.Text != cur) tb.Text = cur;
+            RefreshPausedPills();
+        });
+        Row(L("cursor.pausedApps"), box);
+        Note(L("cursor.pausedNote"));
     }
 
     UniformGrid DotStyleTiles()

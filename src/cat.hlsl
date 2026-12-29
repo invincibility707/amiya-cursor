@@ -1,4 +1,4 @@
-// Direct3D 11 HLSL GPU SDF shader — reference animals (0..5) + V5 Q弹大肥兔 (6: smooth 360° pear body, p2 rabbit mouth, Rhodes diamond patch, PRTS Originite Prime).
+// Direct3D 11 HLSL GPU SDF shader — reference animals (0..5) + V6 Q弹大肥兔 (6: smooth 360° pear body, p2 rabbit mouth, Rhodes diamond patch, PRTS Originite Prime / Orundum / 120ml Sanity Potion).
 struct Prim { float4 a, b, sh, up, info; };
 struct U { float4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, lineC, inner, acc, accent, p1, p2, p3; };
 cbuffer C0 : register(b0) { U u; };
@@ -43,6 +43,200 @@ float sdDiamond(float2 p, float2 c, float2 ax, float rad, out float2 uv) {
     uv = float2(dot(d, rv), dot(d, ax)) / max(rad, 1e-3);
     // Slightly taller diamond matching p2 shoulder emblem
     return (abs(uv.x) * 1.24 + abs(uv.y) * 0.92 - 0.92) * rad;
+}
+
+// Compact 2D SDF helpers for PRTS mouth props (Orundum & 120ml Sanity Potion).
+float sdBox2(float2 p, float2 b, float r) {
+    float2 q = abs(p) - b + r;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+float sdSeg2(float2 p, float2 a, float2 b) {
+    float2 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
+    return length(pa - ba * h);
+}
+
+// PRTS Orundum (合成玉) SDF: 45-deg chamfered square prism + 4 protruding diagonal cylindrical electrodes.
+float sdOrundum(float2 p, float2 c, float2 ax, float rad, out float2 uv) {
+    float2 rv = float2(ax.y, -ax.x);
+    float2 d = p - c;
+    uv = float2(dot(d, rv), dot(d, ax)) / max(rad, 1e-3);
+    float2 ruv = float2(uv.x + uv.y, -uv.x + uv.y) * 0.70710678;
+    float dBody = sdBox2(ruv, float2(0.64, 0.64), 0.08);
+    float2 ar = abs(ruv);
+    float2 sr = ar.x > ar.y ? ar : ar.yx;
+    float dCollar = sdSeg2(sr, float2(0.56, 0.0), float2(0.76, 0.0)) - 0.115;
+    float dShaft = sdSeg2(sr, float2(0.72, 0.0), float2(1.02, 0.0)) - 0.070;
+    return min(dBody, min(dCollar, dShaft)) * rad;
+}
+
+// Shade PRTS Orundum (合成玉): brushed steel electrodes, charcoal bezel, faceted crimson prism, recessed core & lower-left double-diamond seal.
+float3 shadeOrundum(float2 uv, float frontDot, float t) {
+    float2 ruv = float2(uv.x + uv.y, -uv.x + uv.y) * 0.70710678;
+    float dBody = sdBox2(ruv, float2(0.64, 0.64), 0.08);
+    float2 ar = abs(ruv);
+    float2 sr = ar.x > ar.y ? ar : ar.yx;
+
+    // 1. Brushed silver-steel diagonal electrodes (outside main diamond body)
+    float rodW = sr.x < 0.76 ? 0.115 : 0.070;
+    float cyl = clamp(1.0 - sr.y / max(rodW, 1e-3), 0.0, 1.0);
+    float3 metalDark = float3(0.16, 0.18, 0.22);
+    float3 metalMid = float3(0.52, 0.56, 0.63);
+    float3 metalHi = float3(0.95, 0.97, 1.00);
+    float3 rodCol = lerp(metalDark, metalMid, smoothstep(0.08, 0.58, cyl));
+    rodCol = lerp(rodCol, metalHi, smoothstep(0.62, 0.94, cyl) * 0.90);
+    // Collar step groove at sr.x == 0.75
+    float stepRing = exp(-abs(sr.x - 0.75) * 28.0);
+    rodCol *= lerp(1.0, 0.52, stepRing);
+    float tipRim = smoothstep(0.92, 1.00, sr.x);
+    rodCol = lerp(rodCol, metalHi, tipRim * 0.35);
+
+    if (dBody > 0.0) return saturate(rodCol);
+
+    // 2. Outer dark charcoal-gunmetal beveled frame
+    float3 frameDark = float3(0.095, 0.105, 0.130);
+    float3 frameHi = float3(0.245, 0.270, 0.320);
+    float3 col = lerp(frameDark, frameHi, smoothstep(-0.35, 0.45, uv.y - uv.x * 0.25));
+    float outerRim = smoothstep(-0.07, -0.01, dBody) * smoothstep(-0.2, 0.6, uv.y);
+    col = lerp(col, float3(0.50, 0.54, 0.60), outerRim * 0.55);
+
+    // 3. Faceted ruby-crimson crystalline prism interior
+    float dRuby = sdBox2(ruv, float2(0.51, 0.51), 0.05);
+    float rubyMask = smoothstep(0.03, -0.03, dRuby);
+    float pulse = 0.93 + 0.07 * sin(t * 3.8);
+    float3 rubyDeep = float3(0.32, 0.03, 0.05);
+    float3 rubyMid = float3(0.80, 0.09, 0.12);
+    float3 rubyHot = float3(1.00, 0.30, 0.21);
+    float facetLight = clamp(0.48 + ruv.x * 0.42 + ruv.y * 0.36, 0.0, 1.0);
+    float3 rubyCol = lerp(rubyDeep, rubyMid, smoothstep(0.08, 0.56, facetLight));
+    rubyCol = lerp(rubyCol, rubyHot, smoothstep(0.48, 0.92, facetLight) * 0.85) * pulse;
+    // Crisp internal bevel ridge lines
+    float bevelEdge = exp(-abs(dRuby) * 26.0) * 0.55;
+    rubyCol += float3(1.0, 0.65, 0.55) * bevelEdge * smoothstep(-0.2, 0.5, uv.y);
+
+    // Central recessed dark-crimson square pit with glowing molten scarlet rim
+    float dPit = sdBox2(ruv, float2(0.24, 0.24), 0.025);
+    float pitMask = smoothstep(0.03, -0.03, dPit);
+    float3 pitCol = lerp(float3(0.18, 0.02, 0.035), float3(0.58, 0.05, 0.08), smoothstep(-0.18, 0.22, ruv.x + ruv.y));
+    rubyCol = lerp(rubyCol, pitCol, pitMask * 0.86);
+    float pitGlow = exp(-abs(dPit) * 18.0) * 0.85;
+    rubyCol += float3(1.0, 0.36, 0.24) * pitGlow;
+    // Glossy specular slash across upper crimson facet
+    float glassHi = smoothstep(0.20, 0.48, uv.y) * smoothstep(-0.08, 0.25, ruv.x) * (1.0 - pitMask * 0.5);
+    rubyCol = lerp(rubyCol, float3(1.0, 0.88, 0.84), glassHi * 0.48);
+    // Dark diagonal clamp strut across upper-left inner rim
+    float clampBar = smoothstep(0.06, 0.01, abs(ruv.y - 0.34)) * smoothstep(0.48, 0.32, abs(ruv.x));
+    rubyCol = lerp(rubyCol, float3(0.11, 0.12, 0.15), clampBar * 0.72);
+    col = lerp(col, rubyCol, rubyMask);
+
+    // 4. Signature luminous white + crimson double-diamond seal at lower-left corner!
+    float frontVis = smoothstep(-0.35, 0.15, frontDot);
+    float2 ed = ruv - float2(-0.40, 0.0);
+    float eBox = max(abs(ed.x), abs(ed.y));
+    float sealOuter = smoothstep(0.225, 0.195, eBox) * frontVis;
+    float sealRing = smoothstep(0.160, 0.132, eBox) * smoothstep(0.082, 0.105, eBox) * frontVis;
+    float sealCore = smoothstep(0.084, 0.056, eBox) * frontVis;
+    float sealBorder = smoothstep(0.255, 0.225, eBox) * (1.0 - sealOuter) * frontVis;
+    col = lerp(col, float3(0.10, 0.11, 0.14), sealBorder * 0.90);
+    col = lerp(col, float3(0.99, 0.97, 0.96), sealOuter);
+    col = lerp(col, float3(0.86, 0.14, 0.16), sealRing);
+    col = lerp(col, float3(1.00, 0.96, 0.94), sealCore);
+
+    return saturate(col);
+}
+
+// PRTS 120ml Emergency Sanity Concentrate (应急理智浓缩液) SDF: charcoal tactical packet with top-right bevel + protruding 45-deg silver ampoule nozzle.
+float sdSanity(float2 p, float2 c, float2 ax, float rad, out float2 uv) {
+    float2 rv = float2(ax.y, -ax.x);
+    float2 d = p - c;
+    uv = float2(dot(d, rv), dot(d, ax)) / max(rad, 1e-3);
+    float dBox = sdBox2(uv - float2(-0.08, -0.06), float2(0.60, 0.74), 0.065);
+    dBox = max(dBox, (uv.x + uv.y - 1.00) * 0.70710678);
+    float2 da = uv - float2(0.10, 0.22);
+    float2 auv = float2(da.x + da.y, -da.x + da.y) * 0.70710678;
+    float dCollar = sdSeg2(auv, float2(0.30, 0.0), float2(0.58, 0.0)) - 0.135;
+    float dTip = sdSeg2(auv, float2(0.54, 0.0), float2(0.88, 0.0)) - 0.082;
+    return min(dBox, min(dCollar, dTip)) * rad;
+}
+
+// Shade PRTS 120ml Sanity Potion: worn matte charcoal pack, light-gray cutaway cradle, fiery amber-gold glass ampoule, silver nozzle, white 6-point medical star & 120ml bar.
+float3 shadeSanity(float2 uv, float frontDot, float t) {
+    float dBox = sdBox2(uv - float2(-0.08, -0.06), float2(0.60, 0.74), 0.065);
+    dBox = max(dBox, (uv.x + uv.y - 1.00) * 0.70710678);
+    float2 da = uv - float2(0.10, 0.22);
+    float2 auv = float2(da.x + da.y, -da.x + da.y) * 0.70710678;
+
+    // Helper metallic silver nozzle shading (reused for both protruding tip & collar inside cradle)
+    float nozW = auv.x < 0.57 ? 0.135 : 0.082;
+    float nozCyl = clamp(1.0 - abs(auv.y) / max(nozW, 1e-3), 0.0, 1.0);
+    float3 nozCol = lerp(float3(0.22, 0.25, 0.30), float3(0.74, 0.78, 0.84), smoothstep(0.08, 0.65, nozCyl));
+    nozCol = lerp(nozCol, float3(0.97, 0.98, 1.00), smoothstep(0.55, 0.90, nozCyl) * smoothstep(-0.02, 0.08, auv.y));
+    float crimp = max(exp(-abs(auv.x - 0.38) * 32.0), exp(-abs(auv.x - 0.56) * 32.0));
+    nozCol *= lerp(1.0, 0.45, crimp);
+
+    if (dBox > 0.0) return saturate(nozCol);
+
+    // 1. Matte charcoal-slate tactical package with worn cool-gray metallic perimeter scuffs
+    float3 boxDark = float3(0.105, 0.120, 0.148);
+    float3 boxMid = float3(0.195, 0.218, 0.255);
+    float3 col = lerp(boxDark, boxMid, smoothstep(-0.55, 0.55, uv.y * 0.65 - uv.x * 0.45));
+    float edgeWear = smoothstep(-0.085, -0.015, dBox);
+    col = lerp(col, float3(0.50, 0.54, 0.60), edgeWear * (0.38 + 0.30 * smoothstep(-0.3, 0.5, uv.y - uv.x * 0.4)));
+
+    // 2. Stepped upper-right shockproof cool light-gray cutaway tray cradling the ampoule
+    float trayX = smoothstep(-0.14, -0.06, uv.x + (uv.y - 0.10) * 0.22);
+    float trayY = smoothstep(-0.16, -0.08, uv.y + (uv.x - 0.12) * 0.15);
+    float trayRim = smoothstep(0.47, 0.41, uv.x) * smoothstep(-0.72, -0.64, uv.y);
+    float trayMask = trayX * trayY * (1.0 - (1.0 - trayRim) * smoothstep(0.35, -0.15, uv.y));
+    float3 trayCol = lerp(float3(0.58, 0.62, 0.68), float3(0.84, 0.87, 0.91), smoothstep(-0.1, 0.5, uv.y - uv.x * 0.25));
+    col = lerp(col, trayCol, trayMask * 0.92);
+
+    // 3. 45-deg glass ampoule with pulsating molten gold-amber-crimson sanity liquid!
+    float dVial = sdSeg2(auv, float2(-0.22, 0.0), float2(0.30, 0.0)) - 0.210;
+    float pulse = 0.92 + 0.08 * sin(t * 4.6);
+    // Warm orange-gold bloom spilling across the shockproof cradle
+    float bloom = exp(-max(0.0, dVial) * 5.8) * 0.56 * pulse;
+    col += float3(1.0, 0.48, 0.12) * bloom;
+
+    float vialMask = smoothstep(0.025, -0.025, dVial);
+    float rCore = length((auv - float2(-0.04, 0.0)) * float2(0.75, 1.15));
+    float3 liqEdge = float3(0.44, 0.08, 0.025);
+    float3 liqMid = float3(1.00, 0.43, 0.08);
+    float3 liqCore = float3(1.00, 0.91, 0.56);
+    float3 vialCol = lerp(liqCore, liqMid, smoothstep(0.04, 0.19, rCore));
+    vialCol = lerp(vialCol, liqEdge, smoothstep(0.16, 0.30, rCore)) * pulse;
+    // Crisp curved white glass specular reflection along upper-left wall of ampoule
+    float glassSpec = smoothstep(0.055, 0.015, abs(auv.y - 0.105)) * smoothstep(-0.16, -0.02, auv.x) * smoothstep(0.26, 0.12, auv.x);
+    vialCol = lerp(vialCol, float3(1.0, 0.99, 0.96), glassSpec * 0.88);
+    col = lerp(col, vialCol, vialMask);
+
+    // Metallic silver crimp collar seated on top of ampoule neck
+    float dCollarIn = sdSeg2(auv, float2(0.30, 0.0), float2(0.58, 0.0)) - 0.135;
+    col = lerp(col, nozCol, smoothstep(0.025, -0.020, dCollarIn));
+
+    // 4. Crisp white 6-point Rhodes Island medical asterisk + bottom tactical 120ml markings (front-facing)
+    float frontVis = smoothstep(-0.35, 0.15, frontDot);
+    float2 sp = uv - float2(-0.36, -0.32);
+    float2 s60 = float2(sp.x * 0.5 - sp.y * 0.8660254, sp.x * 0.8660254 + sp.y * 0.5);
+    float2 s120 = float2(sp.x * 0.5 + sp.y * 0.8660254, -sp.x * 0.8660254 + sp.y * 0.5);
+    float dStar = min(sdSeg2(sp, float2(0, -0.155), float2(0, 0.155)),
+                  min(sdSeg2(s60, float2(0, -0.155), float2(0, 0.155)),
+                      sdSeg2(s120, float2(0, -0.155), float2(0, 0.155)))) - 0.036;
+    col = lerp(col, float3(0.97, 0.98, 1.00), smoothstep(0.022, -0.015, dStar) * frontVis);
+
+    // Bottom-left tiny white spec box & bottom-right crisp 120ml tactical label bar
+    float dSpec = sdBox2(uv - float2(-0.44, -0.63), float2(0.085, 0.072), 0.015);
+    float dSpecIn = sdBox2(uv - float2(-0.44, -0.63), float2(0.042, 0.036), 0.008);
+    col = lerp(col, float3(0.92, 0.94, 0.96), smoothstep(0.02, -0.015, dSpec) * frontVis * 0.90);
+    col = lerp(col, float3(0.16, 0.18, 0.22), smoothstep(0.015, -0.01, dSpecIn) * frontVis * 0.85);
+
+    float dLbl = sdBox2(uv - float2(0.19, -0.62), float2(0.22, 0.068), 0.02);
+    float lblMask = smoothstep(0.022, -0.015, dLbl) * frontVis;
+    float lblBar = smoothstep(-0.02, 0.02, sin((uv.x - 0.02) * 44.0)) * 0.22 + 0.78;
+    float3 lblCol = uv.x > 0.29 ? float3(1.00, 0.66, 0.20) : float3(0.94, 0.96, 0.98) * lblBar;
+    col = lerp(col, lblCol, lblMask * 0.92);
+
+    return saturate(col);
 }
 
 // Shade PRTS Originite Prime crystal face directly from prts_originite_prime.png.
@@ -143,7 +337,7 @@ float4 shadeAmiya(float2 at) {
     float3 bodyNrmSum = float3(0, 0, 0);
     float bodyWSum = 0.0;
     float2 oriUV = float2(0, 0), badgeUV = float2(0, 0);
-    float oriFront = 1.0, badgeKind = 1.0;
+    float oriFront = 1.0, oriKind = 0.0, badgeKind = 1.0;
 
     [loop] for (int i = 0; i < n; i++) {
         Prim q = pr[i];
@@ -151,16 +345,20 @@ float4 shadeAmiya(float2 at) {
         float side = q.info.w;
 
         if (part == 18) {
-            // Sharp hexagonal PRTS Originite Prime crystal
+            // PRTS custom SDF mouth items (side=0: Originite Prime, side=1: Orundum, side=2: 120ml Sanity Potion)
             float2 oc = (q.a.xy + q.b.xy) * 0.5;
             float2 oa = q.a.xy - q.b.xy;
             float2 ax = oa / max(length(oa), 1e-3);
             float2 uv;
-            float dc = sdCrystal(p, oc, ax, q.a.w, uv);
+            float dc;
+            if (side < 0.5) dc = sdCrystal(p, oc, ax, q.a.w, uv);
+            else if (side < 1.5) dc = sdOrundum(p, oc, ax, q.a.w, uv);
+            else dc = sdSanity(p, oc, ax, q.a.w, uv);
             float cz = (q.a.z + q.b.z) * 0.5;
-            if (dc < dOri) { dOri = dc; oriW = i; oriUV = uv; oriFront = q.up.z; oriNZ = cz; }
+            if (dc < dOri) { dOri = dc; oriW = i; oriUV = uv; oriFront = q.up.z; oriKind = side; oriNZ = cz; }
             if (dc < 0) {
-                float ch = sqrt(max(q.a.w * q.a.w - dot(p - oc, p - oc), 0.0));
+                float rz = q.a.w * 1.15;
+                float ch = sqrt(max(rz * rz - dot(p - oc, p - oc), 0.0));
                 if (cz + ch > oriZ) oriZ = cz + ch;
             }
             continue;
@@ -247,6 +445,7 @@ float4 shadeAmiya(float2 at) {
     if (dLin < 0 && linZ < -9e3) { linZ = linNZ; linW = linN; linT = linNT; }
     if (dCar < 0 && carZ < -9e3) { carZ = carNZ; carW = carN; carT = carNT; }
     if (dLeaf < 0 && leafZ < -9e3) { leafZ = leafNZ; leafW = leafN; leafT = leafNT; }
+    if (dOri < 0 && oriZ < -9e3) { oriZ = oriNZ; }
 
     float D = min(dBody, min(min(dCoat, dLin), min(dBadge, min(min(dCar, dLeaf), dOri))));
 
@@ -350,13 +549,13 @@ float4 shadeAmiya(float2 at) {
             }
             float fa = aa / u.headC.w * 1.2;
 
-            // Plump fluffy cream muzzle pads (嘴套) flanking the nose/mouth — visible in ALL 3 mouth modes!
+            // Plump fluffy cream muzzle pads (嘴套) flanking the nose/mouth — visible in ALL 5 mouth modes!
             float muzShade = cover((length(float2(abs(l) - .145, uu + .225) / float2(.185, .13)) - 1) * .13, fa * 2.0);
             col = lerp(col, u.fur.rgb * 0.90, muzShade * 0.30);
             float muz = cover((length(float2(abs(l) - .145, uu + .185) / float2(.18, .125)) - 1) * .125, fa * 1.6);
             col = lerp(col, float3(.985, .955, .905), muz * 0.72);
 
-            // Subtle fine rabbit whiskers (2 delicate wisps per cheek) — visible in ALL 3 mouth modes!
+            // Subtle fine rabbit whiskers (2 delicate wisps per cheek) — visible in ALL 5 mouth modes!
             if (abs(l) > .22 && abs(l) < .68 && uu < .02 && uu > -.35) {
                 float wx = abs(l) - .23;
                 float w1 = abs((uu + .130) + wx * 0.16) - 0.013;
@@ -365,8 +564,8 @@ float4 shadeAmiya(float2 at) {
                 col = lerp(col, u.lineC.rgb * 0.65, cover(min(w1, w2), fa * 1.1) * wFade * 0.58);
             }
 
-            // Empty mouth mode (MouthItem.none -> u.p3.w > 1.5): authentic p2 inverted-Y (人/ㅅ) pouty bunny mouth + round chin!
-            if (u.p3.w > 1.5) {
+            // Empty mouth mode (MouthItem.none == 4 -> u.p3.w > 3.5): authentic p2 inverted-Y (人/ㅅ) pouty bunny mouth + round chin!
+            if (u.p3.w > 3.5) {
                 float blush = cover((length(float2(abs(l) - .54, uu + .07) / float2(.16, .095)) - 1) * .095, fa * 2.4);
                 col = lerp(col, lerp(u.inner.rgb, float3(0.98, 0.58, 0.60), 0.40), blush * 0.34);
                 if (u.p2.x <= .05) {
@@ -435,8 +634,10 @@ float4 shadeAmiya(float2 at) {
         float3 leafHi = float3(0.470, 0.765, 0.365);
         col = lerp(leafBase, leafHi, smoothstep(-0.15, 0.45, nrm.y * 0.5 + nrm.z * 0.6));
     } else {
-        // PRTS Originite Prime hexagonal crystal!
-        col = shadeOriginium(oriUV, oriFront, u.view.w);
+        // PRTS custom mouth props (oriKind 0=Originite Prime, 1=Orundum, 2=120ml Sanity Potion)!
+        if (oriKind < 0.5) col = shadeOriginium(oriUV, oriFront, u.view.w);
+        else if (oriKind < 1.5) col = shadeOrundum(oriUV, oriFront, u.view.w);
+        else col = shadeSanity(oriUV, oriFront, u.view.w);
     }
 
     // ===== BOLD ANIME INTERIOR INK SEAM LINES (2D-LOOK-IN-3D!) =====

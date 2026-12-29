@@ -23,14 +23,19 @@ sealed class Settings
 {
     public string selected = "amiya", language = "", look = "yarn", toy = "carrot";       // no language follows the computer
     public string dotStyle = "rhodes";          // "rhodes" | "dot" | "none"
+    public string cursorTakeover = "allTheme";  // "allTheme" | "allMinimal" | "arrowOnly"
+    public string eggDrop = "originium";        // "originium" | "orundum" | "sanity" | "random"
     public string hotkey = "Ctrl+Alt+Shift+C";
+    public string pausedApps = Model.DefaultPausedApps;
+    public int fpsCap = 0;                      // 0 = display sync, 120, 60
     public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
-    public bool hideFromCapture = true, occasionalBubbles = true;
+    public bool hideFromCapture = true, occasionalBubbles = true, batterySaver = true;
     public double size = 82, opacity = 1, soundVolume = 0.5, shakeSensitivity = 1.0;
 }
 
 sealed class Model
 {
+    public const string DefaultPausedApps = "mstsc,ToDesk,SunloginClient,Photoshop,Blender";
     public Settings set = new Settings();
     /// The chosen design, for drawings that don't know the model.
     public static volatile bool Red = true;
@@ -42,7 +47,30 @@ sealed class Model
     public event Action Changed;                    // the style, or the list of styles
     public event Action Toggled, Spoke, HotkeyChanged;             // Spoke: another language was chosen
     public string EffectiveDotStyle => !set.showDot ? "none" : (set.dotStyle == "dot" || set.dotStyle == "none" ? set.dotStyle : "rhodes");
+    public string EffectiveTakeover => set.cursorTakeover == "allMinimal" || set.cursorTakeover == "arrowOnly" ? set.cursorTakeover : "allTheme";
+    public EggDrop EffectiveEggDrop => Style.ParseEggDrop(set.eggDrop);
     public void NotifyHotkeyChanged() { SaveSoon(); HotkeyChanged?.Invoke(); }
+    string pausedCacheRaw; HashSet<string> pausedCacheSet;
+    public bool IsPausedApp(string processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return false;
+        string raw = set.pausedApps ?? "";
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        if (!string.Equals(raw, pausedCacheRaw, StringComparison.Ordinal) || pausedCacheSet == null)
+        {
+            var hs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var part in raw.Split(new[] { ',', ';', '；', '，', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string t = part.Trim();
+                if (t.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) t = t.Substring(0, t.Length - 4).Trim();
+                if (t.Length > 0) hs.Add(t);
+            }
+            pausedCacheSet = hs; pausedCacheRaw = raw;
+        }
+        string p = processName.Trim();
+        if (p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) p = p.Substring(0, p.Length - 4).Trim();
+        return p.Length > 0 && pausedCacheSet.Contains(p);
+    }
     Timer saving;
 
     public Model()
@@ -52,6 +80,10 @@ sealed class Model
         set.size = Math.Max(36, Math.Min(150, set.size)); set.opacity = Math.Max(0.3, Math.Min(1, set.opacity)); set.soundVolume = Math.Max(0.05, Math.Min(1, set.soundVolume));
         set.shakeSensitivity = Math.Max(0.5, Math.Min(2.0, set.shakeSensitivity));
         if (set.dotStyle != "rhodes" && set.dotStyle != "dot" && set.dotStyle != "none") set.dotStyle = set.showDot ? "rhodes" : "none";
+        if (set.cursorTakeover != "allTheme" && set.cursorTakeover != "allMinimal" && set.cursorTakeover != "arrowOnly") set.cursorTakeover = "allTheme";
+        set.eggDrop = Style.ParseEggDrop(set.eggDrop).ToString();
+        if (set.fpsCap != 0 && set.fpsCap != 60 && set.fpsCap != 120) set.fpsCap = 0;
+        if (set.pausedApps == null) set.pausedApps = DefaultPausedApps;
         if (string.IsNullOrWhiteSpace(set.hotkey)) set.hotkey = "Ctrl+Alt+Shift+C";
         Lang.Use(set.language); Red = set.look != "parts";
         try { if (File.Exists(l)) custom.AddRange(JsonCompat.DeserializeDictList(File.ReadAllText(l)).Select(Style.FromJson)); }
@@ -90,9 +122,27 @@ sealed class Model
         Touch();
     }
     public void UsePicture(string file) { string n = NewId() + Path.GetExtension(file); File.Copy(file, Path.Combine(Store.Folder, n)); Edit(s => { s.animal = Animal.picture; s.imageFile = n; }); }
+    public bool UseVoice(string file, out string error)
+    {
+        if (!Sounds.ValidateWav(file, out error)) return false;
+        try
+        {
+            string n = NewId() + ".wav";
+            File.Copy(file, Path.Combine(Store.Folder, n), true);
+            Edit(s => s.voiceFile = n);
+            Sound(Act.meow);
+            return true;
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            error = e.Message;
+            return false;
+        }
+    }
+    public void ClearVoice() => Edit(s => s.voiceFile = null);
 
     public void Toggle(bool on) { if (set.enabled == on) return; set.enabled = on; SaveSoon(); Toggled?.Invoke(); }
-    public void Sound(Act a) { if (set.sounds) Sounds.Play(a, now.animal, set.soundVolume); }
+    public void Sound(Act a) { if (set.sounds) Sounds.Play(a, now, set.soundVolume); }
 
     public void SaveSoon() { if (saving == null) saving = new Timer(_ => Save()); saving.Change(400, Timeout.Infinite); }
     public void Save()

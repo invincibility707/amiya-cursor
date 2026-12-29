@@ -151,7 +151,15 @@ sealed class Tray : NativeWindow, IDisposable
     Bitmap TossIcon(TossKind kind)
     {
         if (tossIcons.TryGetValue(kind, out var hit)) return hit;
-        var p = kind == TossKind.carrot ? Plaything.carrot : kind == TossKind.originium ? Plaything.originium : Plaything.yarn;
+        Plaything p;
+        switch (kind)
+        {
+            case TossKind.carrot: p = Plaything.carrot; break;
+            case TossKind.originium: p = Plaything.originium; break;
+            case TossKind.orundum: p = Plaything.orundum; break;
+            case TossKind.sanity: p = Plaything.sanity; break;
+            default: p = Plaything.yarn; break;
+        }
         return tossIcons[kind] = Toys.Picture(p, 56);
     }
 
@@ -181,6 +189,8 @@ sealed class Tray : NativeWindow, IDisposable
             toss.DropDownItems.Add(new ToolStripMenuItem(Lang.L(key), TossIcon(kind), (s, e) => overlay.TossToy(kind)) { Checked = overlay.HasYarn && activeKind == kind });
         AddToss("menu.tossCarrot", TossKind.carrot);
         AddToss("menu.tossOriginium", TossKind.originium);
+        AddToss("menu.tossOrundum", TossKind.orundum);
+        AddToss("menu.tossSanity", TossKind.sanity);
         AddToss("menu.tossYarn", TossKind.yarn);
         if (overlay.HasYarn)
         {

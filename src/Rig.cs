@@ -17,7 +17,7 @@ struct Uniforms
     public V4 view, headC, headF, headL, headU, fur, fur2, eye, pupil, outline, line, inner, acc, accent;
     public V4 p1;       // pattern, outline width, eye mode, eye open
     public V4 p2;       // mouth, spinner (-1 = none), nose, eye size
-    public V4 p3;       // shadow alpha, pupil size, animal, mouthItem (0=carrot, 1=originium, 2=none)
+    public V4 p3;       // shadow alpha, pupil size, animal, mouthItem (0=carrot, 1=originium, 2=orundum, 3=sanity, 4=none)
 }
 enum Part
 {
@@ -381,7 +381,7 @@ sealed class Rig
             Add(leftEmblemA, 4.4f, leftEmblemB, 4.4f, Part.coatBadge, 0, new V3(0, 1, 0), 0, 1, 2);
         }
 
-        // ===== 3. MOUTH ITEM SLOT (MouthItem.carrot | MouthItem.originium | MouthItem.none) =====
+        // ===== 3. MOUTH ITEM SLOT (MouthItem.carrot | MouthItem.originium | MouthItem.orundum | MouthItem.sanity | MouthItem.none) =====
         float wiggle = sin(time * 7.5f) * (0.45f + pose.mouth * 2.2f) + pose.squash * 3.2f + by * 0.45f;
         float munch = pose.mouth * 1.6f + ml * 0.65f;
         if (s.mouthItem == MouthItem.carrot)
@@ -404,6 +404,22 @@ sealed class Rig
             V3 oriC = HA(21.2f + munch * 0.35f, wiggle * 0.32f, -8.2f + munch * 0.65f);
             V3 oriAxis = (U * 0.94f - L * 0.34f).Unit * (7.6f * hs);
             Add(oriC + oriAxis, 10.0f * hs, oriC - oriAxis, 10.0f * hs, Part.originium, 0, F, 0, 1, 0);
+            o.bones.Add(new[] { Flat(oriC + oriAxis), Flat(oriC), Flat(oriC - oriAxis) });
+        }
+        else if (s.mouthItem == MouthItem.orundum)
+        {
+            // PRTS Orundum (合成玉): 45-deg crimson prism + 4 brushed metallic electrodes + white double-diamond emblem!
+            V3 oriC = HA(21.4f + munch * 0.35f, wiggle * 0.32f, -10.8f + munch * 0.65f);
+            V3 oriAxis = (U * 0.98f - L * 0.16f).Unit * (7.2f * hs);
+            Add(oriC + oriAxis, 10.2f * hs, oriC - oriAxis, 10.2f * hs, Part.originium, 0, F, 0, 1, 1);
+            o.bones.Add(new[] { Flat(oriC + oriAxis), Flat(oriC), Flat(oriC - oriAxis) });
+        }
+        else if (s.mouthItem == MouthItem.sanity)
+        {
+            // PRTS 120ml Emergency Sanity Concentrate (应急理智浓缩液): charcoal tactical packet + molten amber ampoule + top-right silver nozzle!
+            V3 oriC = HA(21.4f + munch * 0.35f, wiggle * 0.32f, -11.4f + munch * 0.65f);
+            V3 oriAxis = (U * 0.99f - L * 0.14f).Unit * (7.2f * hs);
+            Add(oriC + oriAxis, 10.1f * hs, oriC - oriAxis, 10.1f * hs, Part.originium, 0, F, 0, 1, 2);
             o.bones.Add(new[] { Flat(oriC + oriAxis), Flat(oriC), Flat(oriC - oriAxis) });
         }
 
