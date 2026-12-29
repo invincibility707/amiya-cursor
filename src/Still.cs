@@ -130,15 +130,15 @@ static class Still
             for (int k = 0; k < 8; k++) Put(Image(B[0], Act.idle, 0.2f, k * M.PI / 4, 1), k, 8);
             for (int k = 0; k < 8; k++) Put(Image(marmalade, Act.walk, 0.2f, k * M.PI / 4, 1), k, 9);
             for (int k = 0; k < B.Length; k++) Put(Image(B[k], k < 8 ? Act.idle : Act.sit, scale: 1), k % 8, 10 + k / 8);
-            // Row 11 cols 5..7: V5 hero checks (rhodes+originium, p2 rhodes+none front mouth, p1 bare 3/4 back)
-            Put(Image(amiyaOrig, Act.idle, 0.2f, -1.95f, 1), 5, 11);
+            // Row 11 cols 5..7: V5/V6 hero checks (3/4 3D rhodes+originium bevel, p2 rhodes+none front mouth, p1 bare 3/4 back)
+            Put(Image(amiyaOrig, Act.idle, 0.2f, -2.30f, 1), 5, 11);
             Put(Image(amiyaEmpty, Act.idle, 0.2f, -1.65f, 1), 6, 11);
             Put(Image(amiyaBare, Act.idle, 0.2f, 0.85f, 1), 7, 11);
-            // Row 12: 0.0s 3/4 front with diamond patch, bare opposite 3/4 back, bare dead back, middle-click giant Originite Prime + 4 reference models
+            // Row 12: 0.0s 3/4 front with diamond patch, bare opposite 3/4 back, bare dead back, rotated giant 3D Originite Prime + 4 reference models
             Put(Image(B[0], Act.idle, 0.2f, -2.25f, 1), 0, 12);
             Put(Image(amiyaBareEmpty, Act.idle, 0.2f, 2.25f, 1), 1, 12);
             Put(Image(amiyaBare, Act.idle, 0.2f, M.PI / 2, 1), 2, 12);
-            Put(Image(B[0], Act.bothPaws, 0.45f, -1.95f, 1), 3, 12);
+            Put(Image(B[0], Act.bothPaws, 0.65f, -1.95f, 1), 3, 12);
             Put(Image(B[3], Act.sleep, 1.5f, scale: 1), 4, 12);
             Put(Image(B[4], Act.meow, 0.3f, scale: 1), 5, 12);
             Put(Image(B[7], Act.run, 0.2f, scale: 1), 6, 12);

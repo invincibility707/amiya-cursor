@@ -158,6 +158,9 @@ sealed class Tray : NativeWindow, IDisposable
             case TossKind.originium: p = Plaything.originium; break;
             case TossKind.orundum: p = Plaything.orundum; break;
             case TossKind.sanity: p = Plaything.sanity; break;
+            case TossKind.mouse: p = Plaything.mouse; break;
+            case TossKind.feather: p = Plaything.feather; break;
+            case TossKind.fish: p = Plaything.fish; break;
             default: p = Plaything.yarn; break;
         }
         return tossIcons[kind] = Toys.Picture(p, 56);
@@ -184,18 +187,20 @@ sealed class Tray : NativeWindow, IDisposable
 
         var toss = new ToolStripMenuItem(Lang.L("menu.toss")) { Enabled = model.set.enabled };
         ((ToolStripDropDownMenu)toss.DropDown).ImageScalingSize = new Size(24, 24);
-        var activeKind = overlay.ActiveTossKind;
         void AddToss(string key, TossKind kind) =>
-            toss.DropDownItems.Add(new ToolStripMenuItem(Lang.L(key), TossIcon(kind), (s, e) => overlay.TossToy(kind)) { Checked = overlay.HasYarn && activeKind == kind });
+            toss.DropDownItems.Add(new ToolStripMenuItem(Lang.L(key), TossIcon(kind), (s, e) => overlay.ToggleToy(kind)) { Checked = overlay.HasToy(kind) });
         AddToss("menu.tossCarrot", TossKind.carrot);
         AddToss("menu.tossOriginium", TossKind.originium);
         AddToss("menu.tossOrundum", TossKind.orundum);
         AddToss("menu.tossSanity", TossKind.sanity);
         AddToss("menu.tossYarn", TossKind.yarn);
+        AddToss("menu.tossMouse", TossKind.mouse);
+        AddToss("menu.tossFeather", TossKind.feather);
+        AddToss("menu.tossFish", TossKind.fish);
         if (overlay.HasYarn)
         {
             toss.DropDownItems.Add(new ToolStripSeparator());
-            toss.DropDownItems.Add(new ToolStripMenuItem(Lang.L("menu.tossAway"), null, (s, e) => overlay.RemoveToy()));
+            toss.DropDownItems.Add(new ToolStripMenuItem(Lang.L("menu.tossAwayAll"), null, (s, e) => overlay.RemoveAllToys()));
         }
         l.Add(toss);
 

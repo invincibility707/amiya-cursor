@@ -8,7 +8,7 @@ using static M;
 
 /// What the character plays with when it is left alone. The same as Toys.swift on the Mac, extended for Arknights.
 enum Plaything { none, any, yarn, mouse, feather, fish, carrot, originium, orundum, sanity }
-enum TossKind { carrot, originium, orundum, sanity, yarn }
+enum TossKind { carrot, originium, orundum, sanity, yarn, mouse, feather, fish }
 
 struct Spot { public V3 p; public float turn; public bool back; }
 
@@ -484,92 +484,253 @@ static class Toys
         g.Restore(st);
     }
 
-    /// Faceted PRTS Originite Prime crystal (obsidian hex shell + cool-white top-right bevel + amber core + luminous broken diamond ring + sparkles).
+    /// True 3D PRTS 至纯源石 (Originite Prime): closed double-beveled asymmetric obsidian hexagonal polyhedron,
+    /// dynamic cool-white upper-right specular bevel, recessed 3D golden-amber crystalline core with parallax shards,
+    /// perspective-projected floating broken diamond ring (◇), and 3D-orbiting golden sparkles.
     public static void DrawOriginium(Graphics g, float x, float y, float scale, float angleRad, float time)
     {
-        var st = g.Save();
-        g.TranslateTransform(x, y); g.RotateTransform(angleRad * 57.29578f); g.ScaleTransform(scale, scale);
+        if (scale <= 1e-4f || !float.IsFinite(scale)) return;
+        if (!float.IsFinite(angleRad)) angleRad = 0f;
+        if (!float.IsFinite(time)) time = 0f;
 
+        var st = g.Save();
+        g.TranslateTransform(x, y); g.ScaleTransform(scale, scale);
+
+        float pitch = 0.24f + 0.14f * sin(time * 2.0f);
+        float yaw = -0.26f + 0.42f * sin(time * 1.40f) + angleRad * 0.72f;
+        float roll = angleRad * 0.35f + 0.08f * sin(time * 1.7f);
+        Mat3 rot = Mat3.Euler(pitch, yaw, roll);
         float pulse = 0.88f + 0.12f * sin(time * 4.4f);
 
-        var outerPts = new[] {
-            P(2.8f, 12.6f), P(11.6f, 2.2f), P(9.2f, -9.8f),
-            P(-2.4f, -12.6f), P(-11.4f, -3.0f), P(-7.8f, 9.4f)
-        };
-        var innerPts = new[] {
-            P(1.4f, 8.2f), P(7.6f, 1.0f), P(5.8f, -7.2f),
-            P(-1.8f, -8.8f), P(-7.6f, -2.2f), P(-5.0f, 6.2f)
-        };
+        var items = new List<DrawItem>(48);
+        Color ink = Style.Rgb("14171F");
+        Color obsDeep = Style.Rgb("12151C");
+        Color obsMid = Style.Rgb("202633");
+        Color obsSlate = Style.Rgb("2D3443");
+        Color obsWarm = Style.Rgb("6C3914");
 
-        using (var outer = new GraphicsPath())
-        using (var inner = new GraphicsPath())
+        // Asymmetric PRTS hexagonal crystal profile ordered strictly counter-clockwise (0=top-right, 1=top-left, 2=left, 3=bottom, 4=bottom-right, 5=right)
+        V2[] hex = {
+            new V2( 2.6f,  12.4f), new V2(-7.6f,   9.2f), new V2(-11.2f, -2.8f),
+            new V2(-2.2f, -12.4f), new V2( 8.8f,  -9.6f), new V2( 11.4f,  2.0f)
+        };
+        const float zGirdle = 1.35f, zTable = 4.85f;
+        var gf = new V3[6]; var gb = new V3[6]; var ft = new V3[6]; var bt = new V3[6];
+        for (int i = 0; i < 6; i++)
         {
-            outer.AddPolygon(outerPts);
-            inner.AddPolygon(innerPts);
-
-            using (var halo = Round(Style.Rgb("FAFAF7"), 3.4f)) g.DrawPath(halo, outer);
-
-            using (var obs = new LinearGradientBrush(P(-10, 12), P(10, -12), Style.Rgb("2D3443"), Style.Rgb("12151C")))
-                g.FillPath(obs, outer);
-
-            using (var bSlate = new SolidBrush(Style.Rgb("252C3A")))
-                g.FillPolygon(bSlate, new[] { outerPts[5], outerPts[0], innerPts[0], innerPts[5] });
-            using (var bDeep = new SolidBrush(Style.Rgb("101319")))
-                g.FillPolygon(bDeep, new[] { outerPts[1], outerPts[2], innerPts[2], innerPts[1] });
-            using (var bRim = new SolidBrush(Style.Rgb("6C3914")))
-                g.FillPolygon(bRim, new[] { outerPts[3], outerPts[4], innerPts[4], innerPts[3] });
-
-            using (var spec = new LinearGradientBrush(P(2, 12), P(11, 2), Rgba(245, 240, 248, 255), Rgba(215, 165, 186, 204)))
-                g.FillPolygon(spec, new[] { outerPts[0], outerPts[1], P(8.0f, 3.8f), P(1.2f, 9.2f) });
-
-            using (var core = new LinearGradientBrush(P(-6, -8), P(7, 8), Style.Rgb("5E2408"), Style.Rgb("F59D24")))
-                g.FillPath(core, inner);
-
-            var clip = g.Save(); g.SetClip(inner, CombineMode.Intersect);
-            using (var shard1 = new SolidBrush(Rgba(200, 255, 198, 72)))
-                g.FillPolygon(shard1, new[] { P(-1.5f, -5.8f), P(5.2f, -3.5f), P(3.8f, 3.6f), P(-2.2f, 1.5f) });
-            using (var shard2 = new SolidBrush(Rgba(140, 255, 134, 24)))
-                g.FillPolygon(shard2, new[] { P(-6.5f, -3.2f), P(1.0f, -8.0f), P(2.5f, -1.0f), P(-4.5f, 3.5f) });
-            using (var streak = Round(Rgba(150, 255, 224, 128), 0.9f))
-            {
-                g.DrawLine(streak, -4.5f, -5.2f, 4.8f, -1.8f);
-                g.DrawLine(streak, -3.2f, -2.5f, 5.2f, 0.8f);
-                g.DrawLine(streak, -5.0f, -0.4f, 2.2f, 3.2f);
-            }
-            using (var darkCut = Round(Rgba(135, 38, 16, 6), 1.0f))
-            {
-                g.DrawLine(darkCut, -5.8f, -2.6f, 2.0f, -6.2f);
-                g.DrawLine(darkCut, -1.2f, -7.2f, 5.6f, -3.8f);
-            }
-            g.Restore(clip);
-
-            var ringSt = g.Save();
-            g.TranslateTransform(1.1f, 3.6f); g.RotateTransform(-28f);
-            var ringPts = new[] { P(3.4f, 1.2f), P(3.4f, 3.5f), P(-3.4f, 3.5f), P(-3.4f, -3.5f), P(3.4f, -3.5f), P(3.4f, -1.7f) };
-            using (var g1 = Round(Rgba((int)(125 * pulse), 255, 118, 18), 4.0f)) g.DrawLines(g1, ringPts);
-            using (var g2 = Round(Rgba((int)(220 * pulse), 255, 186, 64), 2.3f)) g.DrawLines(g2, ringPts);
-            using (var g3 = Round(Rgba(255, 255, 246, 224), 1.25f)) g.DrawLines(g3, ringPts);
-            g.Restore(ringSt);
-
-            using (var ridge = Round(Rgba(115, 255, 214, 145), 0.75f))
-            {
-                g.DrawLine(ridge, outerPts[0], innerPts[0]);
-                g.DrawLine(ridge, outerPts[3], innerPts[3]);
-                g.DrawLine(ridge, outerPts[4], innerPts[4]);
-            }
-            using (var ink = Round(Style.Rgb("151820"), 1.35f)) g.DrawPath(ink, outer);
+            gf[i] = rot.Mul(new V3(hex[i].x, hex[i].y, zGirdle));
+            gb[i] = rot.Mul(new V3(hex[i].x, hex[i].y, -zGirdle));
+            ft[i] = rot.Mul(new V3(hex[i].x * 0.66f + 0.35f, hex[i].y * 0.66f + 0.25f, zTable));
+            bt[i] = rot.Mul(new V3(hex[i].x * 0.66f - 0.20f, hex[i].y * 0.66f - 0.15f, -zTable));
         }
 
+        // 1. Six slim obsidian girdle perimeter walls + 6 back bevel skirts + 6 front angled obsidian bevel facets
+        V3 keyDir = new V3(-0.38f, 0.68f, 0.62f).Unit;
+        for (int i = 0; i < 6; i++)
+        {
+            int j = (i + 1) % 6;
+            // Slim side girdle facet (connects back girdle to front girdle)
+            Color gCol = (i == 2 || i == 3) ? obsWarm : (i == 0 || i == 5) ? obsSlate : obsDeep;
+            AddPolyFace(items, new[] { gb[i], gb[j], gf[j], gf[i] }, gCol, ink, 0.95f, true, true, 0.38f, 0.58f, 14f, 0.26f, 0.18f, -0.05f);
+
+            // Back beveled obsidian skirt
+            Color bkCol = (i == 2 || i == 3) ? obsWarm : obsDeep;
+            AddPolyFace(items, new[] { gb[j], gb[i], bt[i], bt[j] }, bkCol, ink, 0.95f, true, true, 0.36f, 0.56f, 12f, 0.22f, 0.14f, -0.10f);
+
+            // Front beveled obsidian skirt — edge 5->0 is the iconic razor-sharp cool-white glossy bevel slash!
+            if (i == 5)
+            {
+                V3[] qv = { gf[i], gf[j], ft[j], ft[i] };
+                V3 nRaw = V3.Cross(qv[1] - qv[0], qv[2] - qv[0]);
+                float nLen = nRaw.Length;
+                if (nLen > 1e-5f)
+                {
+                    V3 n = nRaw * (1f / nLen);
+                    if (n.z > -0.04f)
+                    {
+                        if (n.z < 0) n = n * -1f;
+                        float shine = clamp01(0.58f + 0.42f * max(0f, Dot3(n, keyDir)) + 0.25f * n.z);
+                        var pts = new[] { Proj3(qv[0]), Proj3(qv[1]), Proj3(qv[2]), Proj3(qv[3]) };
+                        float zAvg = (qv[0].z + qv[1].z + qv[2].z + qv[3].z) * 0.25f + 0.25f;
+                        items.Add(new DrawItem {
+                            z = zAvg,
+                            haloPoly = pts,
+                            draw = gg => {
+                                PointF p0 = pts[1], p1 = pts[0];
+                                if (hypot(p1.X - p0.X, p1.Y - p0.Y) < 1f) p1 = P(p0.X + 4f, p0.Y - 4f);
+                                using (var br = new LinearGradientBrush(p0, p1,
+                                    Rgba(252, (int)(242 * shine + 13), (int)(249 * shine + 6), 255),
+                                    Rgba(235, (int)(158 * shine + 30), (int)(182 * shine + 32), (int)(206 * shine + 30))))
+                                    gg.FillPolygon(br, pts);
+                                // Extra crisp diamond catchlight highlight line along upper shoulder
+                                using (var gl = Round(Rgba((int)(230 * shine), 255, 255, 255), 0.95f))
+                                    gg.DrawLine(gl, pts[1], pts[2]);
+                                using (var pen = Round(ink, 1.05f)) gg.DrawPolygon(pen, pts);
+                            }
+                        });
+                    }
+                }
+            }
+            else
+            {
+                Color fCol = i == 0 ? obsSlate : (i == 2 || i == 3) ? obsWarm : i == 1 ? obsMid : obsDeep;
+                float spec = i == 0 ? 0.46f : 0.26f;
+                AddPolyFace(items, new[] { gf[i], gf[j], ft[j], ft[i] }, fCol, ink, 1.05f, true, true, 0.42f, 0.64f, 16f, spec, 0.18f, 0.10f);
+            }
+        }
+
+        // 2. Back hexagonal obsidian-amber reverse crystal face (keeps full 360° tumbling jewel-like!)
+        V3 backN = rot.Mul(new V3(0, 0, -1));
+        if (backN.z > 0.04f)
+        {
+            var bPts = new PointF[6];
+            float zBack = 0f;
+            for (int i = 0; i < 6; i++) { bPts[i] = Proj3(bt[5 - i]); zBack += bt[i].z; }
+            zBack = zBack / 6f + 0.18f;
+            PointF bg0 = bPts[3], bg1 = bPts[0];
+            if (hypot(bg1.X - bg0.X, bg1.Y - bg0.Y) < 1f) bg1 = P(bg0.X + 4f, bg0.Y + 4f);
+            V3 bCoreA = rot.Mul(new V3(-2.6f, -3.2f, -2.6f)), bCoreB = rot.Mul(new V3(3.4f, -1.8f, -2.6f));
+            V3 bCoreC = rot.Mul(new V3(2.2f, 3.6f, -2.6f)), bCoreD = rot.Mul(new V3(-3.0f, 1.6f, -2.6f));
+            var bShard = new[] { Proj3(bCoreA), Proj3(bCoreB), Proj3(bCoreC), Proj3(bCoreD) };
+            items.Add(new DrawItem {
+                z = zBack,
+                haloPoly = bPts,
+                draw = gg => {
+                    using (var gp = new GraphicsPath())
+                    {
+                        gp.AddPolygon(bPts);
+                        using (var br = new LinearGradientBrush(bg0, bg1, Style.Rgb("2D1206"), Style.Rgb("B85814")))
+                            gg.FillPath(br, gp);
+                        var clip = gg.Save(); gg.SetClip(gp, CombineMode.Intersect);
+                        using (var sh = new SolidBrush(Rgba((int)(145 * pulse), 245, 162, 46))) gg.FillPolygon(sh, bShard);
+                        gg.Restore(clip);
+                        using (var pen = Round(ink, 1.05f)) gg.DrawPath(pen, gp);
+                    }
+                }
+            });
+        }
+
+        // 3. Front recessed 3D glowing golden-amber polyhedral core (with true 3D depth-parallax internal shards & striations!)
+        V3 frontN = rot.Mul(new V3(0, 0, 1));
+        if (frontN.z > 0.04f)
+        {
+            var fPts = new PointF[6];
+            float zFront = 0f;
+            for (int i = 0; i < 6; i++) { fPts[i] = Proj3(ft[i]); zFront += ft[i].z; }
+            zFront = zFront / 6f + 0.35f;
+
+            // Deep recessed internal crystal prism shards at z = +2.3..+3.1 (creates real 3D refraction parallax as crystal turns!)
+            PointF[] shard1 = {
+                Proj3(rot.Mul(new V3(-1.4f, -5.0f, 2.4f))), Proj3(rot.Mul(new V3(4.8f, -2.8f, 2.8f))),
+                Proj3(rot.Mul(new V3(3.4f, 3.8f, 3.2f))),   Proj3(rot.Mul(new V3(-2.0f, 1.6f, 2.6f)))
+            };
+            PointF[] shard2 = {
+                Proj3(rot.Mul(new V3(-5.8f, -2.8f, 2.1f))), Proj3(rot.Mul(new V3(0.8f, -6.8f, 2.4f))),
+                Proj3(rot.Mul(new V3(2.2f, -0.8f, 2.9f))),  Proj3(rot.Mul(new V3(-4.0f, 3.2f, 2.4f)))
+            };
+            PointF[] stA = { Proj3(rot.Mul(new V3(-4.2f, -4.4f, 3.3f))), Proj3(rot.Mul(new V3(4.4f, -1.4f, 3.5f))) };
+            PointF[] stB = { Proj3(rot.Mul(new V3(-2.8f, -1.8f, 3.4f))), Proj3(rot.Mul(new V3(4.8f, 1.2f, 3.6f))) };
+            PointF[] stC = { Proj3(rot.Mul(new V3(-4.4f,  0.4f, 3.2f))), Proj3(rot.Mul(new V3(2.2f, 3.4f, 3.5f))) };
+            PointF[] cutA = { Proj3(rot.Mul(new V3(-5.0f, -2.2f, 2.7f))), Proj3(rot.Mul(new V3(2.0f, -5.6f, 2.8f))) };
+            PointF[] cutB = { Proj3(rot.Mul(new V3(-1.0f, -6.2f, 2.8f))), Proj3(rot.Mul(new V3(5.0f, -3.2f, 3.0f))) };
+            PointF gStart = fPts[3], gEnd = fPts[0];
+            if (hypot(gEnd.X - gStart.X, gEnd.Y - gStart.Y) < 1f) gEnd = P(gStart.X + 4f, gStart.Y + 4f);
+            float litBoost = clamp01(0.75f + 0.25f * frontN.z);
+
+            items.Add(new DrawItem {
+                z = zFront,
+                haloPoly = fPts,
+                draw = gg => {
+                    using (var gp = new GraphicsPath())
+                    {
+                        gp.AddPolygon(fPts);
+                        using (var core = new LinearGradientBrush(gStart, gEnd, Style.Rgb("5E2408"), Style.Rgb("FFE07D")))
+                        {
+                            core.InterpolationColors = new ColorBlend {
+                                Colors = new[] {
+                                    Rgba(255, (int)(94 * litBoost), (int)(36 * litBoost), 8),
+                                    Rgba(255, (int)(224 * litBoost), (int)(112 * litBoost), 18),
+                                    Rgba(255, (int)(250 * pulse), (int)(168 * pulse), 42),
+                                    Rgba(255, 255, (int)(226 * pulse), 126)
+                                },
+                                Positions = new[] { 0f, 0.36f, 0.72f, 1f }
+                            };
+                            gg.FillPath(core, gp);
+                        }
+                        var clip = gg.Save(); gg.SetClip(gp, CombineMode.Intersect);
+                        using (var s1 = new SolidBrush(Rgba((int)(205 * pulse), 255, 206, 82))) gg.FillPolygon(s1, shard1);
+                        using (var s2 = new SolidBrush(Rgba((int)(145 * pulse), 255, 134, 24))) gg.FillPolygon(s2, shard2);
+                        using (var streak = Round(Rgba((int)(165 * pulse), 255, 232, 146), 0.9f))
+                        {
+                            gg.DrawLine(streak, stA[0], stA[1]);
+                            gg.DrawLine(streak, stB[0], stB[1]);
+                            gg.DrawLine(streak, stC[0], stC[1]);
+                        }
+                        using (var darkCut = Round(Rgba(130, 40, 16, 6), 0.95f))
+                        {
+                            gg.DrawLine(darkCut, cutA[0], cutA[1]);
+                            gg.DrawLine(darkCut, cutB[0], cutB[1]);
+                        }
+                        // Translucent upper-right crystal surface sheen
+                        using (var sheen = new SolidBrush(Rgba((int)(62 * litBoost), 240, 248, 255)))
+                            gg.FillPolygon(sheen, new[] { fPts[0], fPts[5], P((fPts[4].X + fPts[5].X) * 0.5f, (fPts[4].Y + fPts[5].Y) * 0.5f), P((fPts[0].X + fPts[1].X) * 0.5f, (fPts[0].Y + fPts[1].Y) * 0.5f) });
+                        gg.Restore(clip);
+                        using (var ridge = Round(Rgba((int)(170 * litBoost), 255, 218, 142), 0.85f)) gg.DrawPath(ridge, gp);
+                    }
+                }
+            });
+
+            // 4. Floating 3D Luminous Broken Diamond Ring (◇ with clean opening, true 3D perspective & auto-occlusion!)
+            float ringAlpha = clamp01((frontN.z - 0.05f) / 0.28f);
+            if (ringAlpha > 0.02f)
+            {
+                const float cR = 0.8829476f, sR = -0.4694716f; // -28° tilt in crystal front plane
+                V2[] localRing = {
+                    new V2(3.15f, 1.15f), new V2(3.15f, 3.25f), new V2(-3.15f, 3.25f),
+                    new V2(-3.15f, -3.25f), new V2(3.15f, -3.25f), new V2(3.15f, -1.55f)
+                };
+                var ringPts = new PointF[localRing.Length];
+                float zRing = 0f;
+                for (int i = 0; i < localRing.Length; i++)
+                {
+                    float rx = localRing[i].x * cR - localRing[i].y * sR + 0.95f;
+                    float ry = localRing[i].x * sR + localRing[i].y * cR + 2.55f;
+                    V3 rw = rot.Mul(new V3(rx, ry, zTable + 0.55f));
+                    ringPts[i] = Proj3(rw);
+                    zRing += rw.z;
+                }
+                zRing = zRing / localRing.Length + 0.65f;
+                items.Add(new DrawItem {
+                    z = zRing,
+                    draw = gg => {
+                        using (var g1 = Round(Rgba((int)(135 * pulse * ringAlpha), 255, 118, 18), 3.8f)) gg.DrawLines(g1, ringPts);
+                        using (var g2 = Round(Rgba((int)(228 * pulse * ringAlpha), 255, 188, 66), 2.15f)) gg.DrawLines(g2, ringPts);
+                        using (var g3 = Round(Rgba((int)(255 * ringAlpha), 255, 246, 224), 1.15f)) gg.DrawLines(g3, ringPts);
+                    }
+                });
+            }
+        }
+
+        // 5. Three 3D-orbiting golden-amber 4-point sparkles (genuinely pass behind and in front of the spinning crystal!)
         for (int i = 0; i < 3; i++)
         {
-            float a = time * 2.4f + i * 2.094f;
-            float tw = clamp01(0.5f + 0.5f * sin(time * 6.5f + i * 2.2f));
-            float sx = cos(a) * (13.4f + i * 0.8f), sy = sin(a) * (11.8f + (i % 2) * 1.4f);
-            float sr = 1.25f + 0.95f * tw;
-            using (var sb = new SolidBrush(Rgba((int)(235 * tw), 255, 214, 96)))
-                g.FillPolygon(sb, new[] { P(sx, sy + sr * 1.35f), P(sx + sr, sy), P(sx, sy - sr * 1.35f), P(sx - sr, sy) });
+            float a = time * 2.35f + i * 2.094395f;
+            float tw = clamp01(0.45f + 0.55f * sin(time * 6.5f + i * 2.2f));
+            float tiltO = 0.45f + i * 0.32f;
+            V3 moteW = new V3(cos(a) * (13.4f + i * 0.55f), sin(a) * cos(tiltO) * 12.0f, sin(a + 0.55f) * 10.4f);
+            PointF mp = Proj3(moteW);
+            float mr = (1.15f + 0.95f * tw) * (92f / max(26f, 92f - moteW.z));
+            Color mc = i == 1 ? Rgba((int)(245 * tw), 255, 242, 168) : Rgba((int)(235 * tw), 255, 198, 76);
+            items.Add(new DrawItem {
+                z = moteW.z,
+                draw = gg => {
+                    using (var sb = new SolidBrush(mc))
+                        gg.FillPolygon(sb, new[] { P(mp.X, mp.Y + mr * 1.4f), P(mp.X + mr, mp.Y), P(mp.X, mp.Y - mr * 1.4f), P(mp.X - mr, mp.Y) });
+                }
+            });
         }
 
+        RenderScene3D(g, items);
         g.Restore(st);
     }
 
@@ -926,6 +1087,98 @@ static class Toys
 
         RenderScene3D(g, items);
         g.Restore(st);
+    }
+
+    /// Unified desktop toss-toy renderer covering all 8 TossKinds (y-up canvas coordinates centered at (cx, cy)).
+    public static void DrawTossItem(Graphics g, TossKind kind, float cx, float cy, float scale, float spinRad, float animTime, bool redYarn)
+    {
+        if (scale <= 1e-4f || !float.IsFinite(scale)) return;
+        if (!float.IsFinite(spinRad)) spinRad = 0f;
+        if (!float.IsFinite(animTime)) animTime = 0f;
+
+        switch (kind)
+        {
+            case TossKind.carrot:
+                DrawCarrot(g, cx, cy, scale * 1.02f, spinRad);
+                return;
+            case TossKind.originium:
+                DrawOriginium(g, cx, cy, scale * 0.99f, spinRad * 0.48f, animTime);
+                return;
+            case TossKind.orundum:
+                DrawOrundum(g, cx, cy, scale, spinRad * 0.55f, animTime);
+                return;
+            case TossKind.sanity:
+                DrawSanityPotion(g, cx, cy, scale, spinRad * 0.42f, animTime);
+                return;
+            case TossKind.mouse:
+            {
+                var st = g.Save();
+                g.TranslateTransform(cx, cy);
+                g.RotateTransform((spinRad * 0.65f + 0.08f * sin(animTime * 6.0f)) * 57.29578f);
+                g.ScaleTransform(scale * 0.86f, scale * 0.86f);
+                g.TranslateTransform(2.2f, -1.8f);
+                Plaything.mouse.Paint(g, animTime);
+                g.Restore(st);
+                return;
+            }
+            case TossKind.feather:
+            {
+                var st = g.Save();
+                g.TranslateTransform(cx, cy);
+                g.RotateTransform((spinRad * 0.55f + 0.14f * sin(animTime * 5.2f)) * 57.29578f);
+                g.ScaleTransform(scale * 0.92f, scale * 0.92f);
+                g.TranslateTransform(0f, 8.5f);
+                Plaything.feather.Paint(g, animTime);
+                g.Restore(st);
+                return;
+            }
+            case TossKind.fish:
+            {
+                var st = g.Save();
+                g.TranslateTransform(cx, cy);
+                g.RotateTransform((spinRad * 0.72f + 0.10f * sin(animTime * 6.5f)) * 57.29578f);
+                g.ScaleTransform(scale * 0.92f, scale * 0.92f);
+                g.TranslateTransform(1.2f, 0f);
+                Plaything.fish.Paint(g, animTime);
+                g.Restore(st);
+                return;
+            }
+            default: // TossKind.yarn
+            {
+                var st = g.Save();
+                g.TranslateTransform(cx, cy);
+                g.ScaleTransform(scale, scale);
+                const float r = 11.1f;
+                float wag = sin(animTime * 4.5f) * 1.4f;
+                using (var gold = new SolidBrush(Style.Rgb(redYarn ? "C23A54" : "E5B437")))
+                using (var white = Round(Style.Rgb("FAFAF7"), 3.4f))
+                using (var thread = new Pen(gold, 1.45f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                using (var dark = new Pen(Style.Rgb(redYarn ? "8E2239" : "B98A1E"), 0.85f))
+                using (var clip = new GraphicsPath())
+                {
+                    g.DrawBezier(white, 4.2f, -9.6f, 11.0f, -15.5f + wag, 13.8f, -6.8f - wag * 0.6f, 19.6f, -11.5f + wag * 0.5f);
+                    using (var haloBr = new SolidBrush(Style.Rgb("FAFAF7")))
+                        g.FillEllipse(haloBr, -r - 1.5f, -r - 1.5f, 2 * r + 3.0f, 2 * r + 3.0f);
+                    g.DrawBezier(thread, 4.2f, -9.6f, 11.0f, -15.5f + wag, 13.8f, -6.8f - wag * 0.6f, 19.6f, -11.5f + wag * 0.5f);
+                    g.FillEllipse(gold, -r, -r, 2 * r, 2 * r);
+                    clip.AddEllipse(-r + 0.3f, -r + 0.3f, 2 * r - 0.6f, 2 * r - 0.6f);
+                    g.SetClip(clip, CombineMode.Intersect);
+                    foreach (var (turn, lines) in new[] { (0.5f, 5), (-1.0f, 4), (2.2f, 4) })
+                    {
+                        var ts = g.Save();
+                        g.RotateTransform((turn + spinRad) * 57.29578f);
+                        for (int i = 0; i < lines; i++)
+                        {
+                            float q = 2.0f + i * 2.25f;
+                            g.DrawBezier(dark, -r, q - 3.5f, -r / 3f, q + 2.1f, r * 0.23f, q + 2.6f, r * 0.7f, q - 2.1f);
+                        }
+                        g.Restore(ts);
+                    }
+                }
+                g.Restore(st);
+                return;
+            }
+        }
     }
 
     /// One toy around (0, 0), about 26-28 units wide.

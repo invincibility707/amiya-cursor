@@ -115,6 +115,7 @@ sealed class Follower
         }
 
         // Autonomous chase & play with a desktop tossed toy once the mouse rests for >= 2.5s.
+        bool wasChasingToy = chasingToy;
         bool hasToyTarget = m.tossedToy is P2
             && idle >= 2.5
             && !dizzy && !purring && !catchingUp && !dragging && !m.left && !m.right && !m.other && !m.typed
@@ -124,6 +125,15 @@ sealed class Follower
             && m.scroll == 0 && m.volume == null;
         chasingToy = hasToyTarget;
         P2 toyPt = m.tossedToy ?? default;
+
+        // Leaving toy chase (user moved mouse or toy was removed): reuse the dizzy-recovery sprint back to cursor!
+        if (wasChasingToy && !chasingToy && !dizzy && !purring && !catchingUp && !dragging
+            && m.leftClicks == 0 && m.rightClicks == 0 && m.otherClicks == 0 && m.x1Clicks == 0 && m.x2Clicks == 0)
+        {
+            var g0 = Rig.ProjectGround(cos(anim.heading) * 33, sin(anim.heading) * 33);
+            double err0 = hypot(m.p.x - g0.x * k - pos.x, m.p.y - (g0.y * k - 1) - pos.y);
+            if (err0 > 28 * k) { catchingUp = true; chaseSpeed = 0; }
+        }
 
         // Where to look and stand: paws just behind the pointer (or behind the chased toy).
         P2 to = new P2(m.p.x - pos.x, m.p.y - pos.y); double dist = hypot(to.x, to.y);

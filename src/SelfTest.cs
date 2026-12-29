@@ -116,6 +116,55 @@ static class SelfTest
             for (int i = 0; i < 6; i++) fToy.step(1 / 60.0, mMove);
             Check("chases tossed toy when idle, bats it, and cancels on mouse move", sawChase && sawBat && !fToy.chasingToy, $"chase={sawChase}, bat={sawBat}, stillChasing={fToy.chasingToy}");
         }
+        {
+            var fRet = Fresh(); var farToy = new P2(980, 500);
+            for (int i = 0; i < 360; i++)
+            {
+                var m = At(500, 500); m.tossedToy = farToy;
+                fRet.step(1 / 60.0, m);
+                if (fRet.chasingToy && M.hypot(fRet.pos.x - 500, fRet.pos.y - 500) > 260) break;
+            }
+            bool wasChasing = fRet.chasingToy;
+            var retMouse = new P2(460, 540);
+            bool sawSprint = false, sawRun = false, exitedChase = true; double maxStep = 0;
+            for (int i = 0; i < 18; i++)
+            {
+                var prev = fRet.pos; var m = At(retMouse.x, retMouse.y); m.tossedToy = farToy;
+                fRet.step(1 / 60.0, m);
+                maxStep = Math.Max(maxStep, M.hypot(fRet.pos.x - prev.x, fRet.pos.y - prev.y));
+                if (fRet.anim.sprinting) sawSprint = true;
+                if (fRet.anim.act == Act.run) sawRun = true;
+                if (fRet.chasingToy) exitedChase = false;
+            }
+            Go(1.1, fRet, (t, i) => { var m = At(retMouse.x, retMouse.y); m.tossedToy = farToy; return m; });
+            double retGap = fRet.gap;
+            Go(0.8, fRet, (t, i) => { var m = At(retMouse.x, retMouse.y); m.tossedToy = farToy; return m; });
+            Check("moving mouse during toy chase triggers dizzy-style sprint return", wasChasing && exitedChase && sawSprint && sawRun && maxStep > 5 && maxStep < 25 && retGap < 45 && fRet.anim.act == Act.idle, $"chase={wasChasing}, sprint={sawSprint}, run={sawRun}, maxStep={maxStep:0.0}, gap={retGap:0.0}, act={fRet.anim.act}");
+        }
+        {
+            var allToss = (TossKind[])Enum.GetValues(typeof(TossKind));
+            var arena = new ToyArena();
+            bool arenaOk = allToss.Length == 8 && arena.Count == 0;
+            foreach (var tk in allToss) arenaOk &= arena.TryToggle(tk) && arena.Has(tk);
+            arenaOk &= arena.Count == 8;
+            arenaOk &= !arena.TryToggle(TossKind.originium) && !arena.Has(TossKind.originium) && arena.Count == 7;
+            arena.Clear();
+            arenaOk &= arena.Count == 0 && !arena.Has(TossKind.carrot);
+            Check("ToyArena enforces max 1 per TossKind across all 8 types", arenaOk, allToss.Length);
+
+            double x1 = 100, y1 = 100, vx1 = 220, vy1 = 0;
+            double x2 = 120, y2 = 100, vx2 = -180, vy2 = 0;
+            bool hit = ToyArena.ResolveCollision(ref x1, ref y1, ref vx1, ref vy1, false, ref x2, ref y2, ref vx2, ref vy2, false, 17, 1.0);
+            double sep = M.hypot(x2 - x1, y2 - y1);
+            bool colOk = hit && sep >= 33.9 && vx1 < 0 && vx2 > 0 && !double.IsNaN(x1) && !double.IsNaN(vx1) && !double.IsNaN(x2) && !double.IsNaN(vx2);
+            Check("ToyArena.ResolveCollision separates overlap and bounces elastically without NaN", colOk, $"sep={sep:0.0}, vx1={vx1:0}, vx2={vx2:0}");
+
+            var cands1 = new[] { (TossKind.carrot, new P2(540, 500), 0.0), (TossKind.originium, new P2(650, 500), 0.0) };
+            bool p1 = ToyArena.PickNextTarget(new P2(500, 500), cands1, 10.0, out var k1Pick, out _);
+            var cands2 = new[] { (TossKind.carrot, new P2(540, 500), 13.2), (TossKind.originium, new P2(650, 500), 0.0) };
+            bool p2 = ToyArena.PickNextTarget(new P2(500, 500), cands2, 10.0, out var k2Pick, out _);
+            Check("ToyArena.PickNextTarget round-robins to next ready toy after cooldown", p1 && k1Pick == TossKind.carrot && p2 && k2Pick == TossKind.originium, $"{k1Pick}->{k2Pick}");
+        }
         f = Left(Plaything.none); Check("no toy, no play", !Go(39, f, (t, i) => At(500, 500)).Contains(Act.play)); f = Left(Plaything.any); Go(18, f, (t, i) => At(500, 500)); Check("surprise picks a real toy", Toys.Real.Contains(f.anim.toy) && f.anim.act == Act.play);
         Check("one sound per click", Cues(1, (t, i) => Still500((n, b) => b.m.leftClicks = n == 2 ? 1 : 0, i)).SequenceEqual(new[] { Act.leftPaw })); Check("one sound per scroll", Cues(1, (t, i) => Still500((n, b) => b.m.scroll = 4, i)).SequenceEqual(new[] { Act.roll }));
         Check("one sound per volume change", Cues(1, (t, i) => Still500((n, b) => b.m.volume = n == 1 ? 0.5f : (float?)null, i)).SequenceEqual(new[] { Act.meow }));
@@ -219,6 +268,29 @@ static class SelfTest
             using (var g = Graphics.FromImage(bSan)) { Effects.Setup(g, 96, 2f); Toys.DrawSanityPotion(g, 24, 24, 1.0f, 0.25f, 0.6f); }
             int opO = OpaquePx(bOru), opS = OpaquePx(bSan), dOS = DiffPx(bOru, bSan);
             Check("DrawOrundum and DrawSanityPotion render non-empty distinct 3D art", opO > 120 && opS > 120 && dOS > 100, $"oru={opO}, san={opS}, diff={dOS}");
+        }
+        {
+            var allToss = (TossKind[])Enum.GetValues(typeof(TossKind));
+            bool tossDrawOk = allToss.Length == 8;
+            foreach (var tk in allToss)
+            {
+                using (var bmp = new Bitmap(96, 96, PixelFormat.Format32bppPArgb))
+                {
+                    using (var g = Graphics.FromImage(bmp)) { Effects.Setup(g, 96, 1.25f); Toys.DrawTossItem(g, tk, 38f, 38f, 1.44f, 0.35f, 0.5f, true); }
+                    if (OpaquePx(bmp) < 80) tossDrawOk = false;
+                }
+            }
+            Check("all 8 TossKind items render non-empty via Toys.DrawTossItem", tossDrawOk, allToss.Length);
+        }
+        using (var o0 = new Bitmap(96, 96, PixelFormat.Format32bppPArgb))
+        using (var o1 = new Bitmap(96, 96, PixelFormat.Format32bppPArgb))
+        using (var mFront = Still.Image(sOrig, Act.idle, 0.2f, -1.65f, scale: 1))
+        using (var m34 = Still.Image(sOrig, Act.idle, 0.2f, -2.25f, scale: 1))
+        {
+            using (var g = Graphics.FromImage(o0)) { Effects.Setup(g, 96, 2f); Toys.DrawOriginium(g, 24, 24, 1.0f, 0f, 0f); }
+            using (var g = Graphics.FromImage(o1)) { Effects.Setup(g, 96, 2f); Toys.DrawOriginium(g, 24, 24, 1.0f, 1.1f, 0.9f); }
+            int op0 = OpaquePx(o0), op1 = OpaquePx(o1), dRot = DiffPx(o0, o1);
+            Check("true 3D DrawOriginium rotates distinctly and mouth originium renders front & 3/4", op0 > 120 && op1 > 120 && dRot > 60 && OpaquePx(mFront) > 400 && OpaquePx(m34) > 400, $"op0={op0}, op1={op1}, dRot={dRot}");
         }
         Bitmap RenderEgg(EggDrop drop)
         {

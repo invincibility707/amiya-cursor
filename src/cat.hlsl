@@ -239,41 +239,62 @@ float3 shadeSanity(float2 uv, float frontDot, float t) {
     return saturate(col);
 }
 
-// Shade PRTS Originite Prime crystal face directly from prts_originite_prime.png.
-float3 shadeOriginium(float2 uv, float frontDot, float t) {
-    float dOuter = sdHexUnit(float2(uv.x * 1.06, uv.y * 0.90), 0.84);
-    float dCore = sdHexUnit(float2((uv.x - 0.04) * 1.15, (uv.y + 0.02) * 0.96), 0.56);
+// Shade PRTS Originite Prime crystal face with 3D perspective bevel thickness, internal parallax depth & dynamic specular gleam.
+float3 shadeOriginium(float2 uv, float frontDot, float yawDot, float pitchDot, float t) {
+    float yaw = clamp(yawDot, -0.85, 0.85);
+    float pitch = clamp(pitchDot, -0.50, 0.50);
+    float absYaw = abs(yaw);
+    float foreshorten = lerp(1.0, 0.76, absYaw);
+    float2 persp = float2(yaw * 0.16, pitch * 0.08);
 
-    // 1. Dark obsidian beveled crystal shell
-    float3 obsDark = float3(0.085, 0.095, 0.125);
-    float3 obsMid = float3(0.165, 0.190, 0.245);
-    float3 obsWarm = float3(0.260, 0.145, 0.075);
+    float dOuter = sdHexUnit(float2(uv.x * 1.06, uv.y * 0.90), 0.84);
+    // Front obsidian aperture shifts with 3D perspective, exposing a thick sculpted 3D side-wall bevel as Fat Bunny turns!
+    float2 uvTable = uv - persp * 0.95;
+    float dCore = sdHexUnit(float2((uvTable.x - 0.04) * 1.15 / foreshorten, (uvTable.y + 0.02) * 0.96), 0.55);
+
+    // 1. Dark obsidian 3D beveled crystal shell + dynamic exposed side-wall thickness facet
+    float3 obsDark = float3(0.075, 0.088, 0.120);
+    float3 obsMid = float3(0.165, 0.195, 0.258);
+    float3 obsSlate = float3(0.245, 0.295, 0.385);
+    float3 obsWarm = float3(0.320, 0.165, 0.070);
     float leftFacet = smoothstep(-0.15, -0.55, uv.x) * smoothstep(-0.55, 0.45, uv.y);
     float botWarm = smoothstep(0.05, -0.55, uv.y) * smoothstep(-0.3, 0.55, uv.x);
     float3 col = lerp(obsDark, obsMid, leftFacet * 0.85);
-    col = lerp(col, obsWarm, botWarm * 0.55);
+    col = lerp(col, obsWarm, botWarm * 0.58);
 
-    // 2. Inner glowing golden-amber crystalline core with crisp diagonal crystal striations
+    // Exposed 3D side-thickness bevel wall on the trailing (-yaw) side of the turning crystal
+    float sideDir = yaw >= 0.0 ? -1.0 : 1.0;
+    float sideWall = smoothstep(-0.08, 0.46, uv.x * sideDir) * smoothstep(0.10, 0.55, absYaw);
+    float3 sideCol = lerp(obsWarm * 0.92, obsSlate, smoothstep(-0.35, 0.35, uv.y));
+    col = lerp(col, sideCol, sideWall * 0.72);
+
+    // 2. Recessed 3D glowing golden-amber crystalline core with real depth-parallax internal striations
     float coreMask = smoothstep(0.06, -0.05, dCore);
     float pulse = 0.93 + 0.07 * sin(t * 3.4);
-    float grad = clamp(0.55 + uv.x * 0.35 + uv.y * 0.25, 0.0, 1.0);
+    float2 uvDeep = uv + persp * 0.78;
+    float grad = clamp(0.55 + uvDeep.x * 0.36 + uvDeep.y * 0.26, 0.0, 1.0);
     float3 coreDeep = float3(0.38, 0.15, 0.03);
-    float3 coreOrange = float3(0.86, 0.42, 0.09);
-    float3 coreGold = float3(1.00, 0.81, 0.31);
+    float3 coreOrange = float3(0.88, 0.43, 0.09);
+    float3 coreGold = float3(1.00, 0.83, 0.34);
     float3 coreCol = lerp(coreDeep, coreOrange, smoothstep(0.05, 0.58, grad));
-    coreCol = lerp(coreCol, coreGold, smoothstep(0.45, 0.95, grad) * 0.85);
-    float st = sin(uv.x * 16.0 - uv.y * 19.0 + sin(uv.y * 11.0) * 0.7);
+    coreCol = lerp(coreCol, coreGold, smoothstep(0.44, 0.95, grad) * 0.88);
+    float st = sin(uvDeep.x * 16.0 - uvDeep.y * 19.0 + sin(uvDeep.y * 11.0) * 0.7);
     float stBand = smoothstep(0.10, 0.55, st);
-    coreCol = lerp(coreCol * 0.62, coreCol * 1.22, stBand) * pulse;
-    float innerShadow = smoothstep(-0.15, -0.52, uv.x) * smoothstep(0.25, -0.35, uv.y);
-    coreCol *= lerp(1.0, 0.45, innerShadow);
+    coreCol = lerp(coreCol * 0.60, coreCol * 1.24, stBand) * pulse;
+    float innerShadow = smoothstep(-0.15, -0.52, uvDeep.x) * smoothstep(0.25, -0.35, uvDeep.y);
+    coreCol *= lerp(1.0, 0.44, innerShadow);
+    // Subtle darkening at extreme grazing turn angles for genuine 3D depth
+    coreCol *= lerp(0.80, 1.04, clamp(frontDot * 0.6 + 0.4, 0.0, 1.0));
     col = lerp(col, coreCol, coreMask);
 
-    float ridge = exp(-abs(dCore) * 28.0) * 0.42;
-    col += float3(0.95, 0.62, 0.25) * ridge;
+    // Sculpted 3D inner crystal shoulder ridge catching warm golden-white rim glint as head turns
+    float ridge = exp(-abs(dCore) * 26.0);
+    float ridgeLit = smoothstep(-0.35, 0.55, uv.y - uv.x * yaw * 0.7);
+    col += lerp(float3(0.95, 0.58, 0.22), float3(0.92, 0.96, 1.00), ridgeLit * (0.25 + 0.55 * absYaw)) * ridge * (0.44 + 0.30 * absYaw);
 
-    // 3. Iconic luminous broken orange-white diamond ring (◇ with clean lower-right gap!)
-    float2 rc = uv - float2(0.03, 0.08);
+    // 3. Iconic luminous broken orange-white diamond ring (◇ floating proud in 3D perspective with foreshortening!)
+    float2 rc = (uv - persp * 1.12) - float2(0.03, 0.08);
+    rc.x /= foreshorten;
     float2 rq = float2(rc.x * 0.866 - rc.y * 0.5, rc.x * 0.5 + rc.y * 0.866);
     float dCenter = max(abs(rq.x), abs(rq.y));
     float dBox = abs(dCenter - 0.255) - 0.068;
@@ -286,13 +307,14 @@ float3 shadeOriginium(float2 uv, float frontDot, float t) {
     float ringCore = smoothstep(0.035, -0.02, dBox) * gap * ringVis;
     col = lerp(col, float3(1.0, 0.96, 0.88), ringCore);
 
-    // 4. Signature sharp slim cool-white glossy specular bevel slash strictly along upper-right edge!
-    float bevelPlane = uv.x * 0.56 + uv.y * 0.83;
-    float upperRightMask = smoothstep(0.47, 0.52, bevelPlane) * smoothstep(-0.14, -0.02, uv.x) * smoothstep(0.20, 0.28, uv.y);
-    float3 specCol = lerp(float3(0.72, 0.83, 0.93), float3(0.98, 0.99, 1.00), smoothstep(0.49, 0.72, bevelPlane));
-    col = lerp(col, specCol, upperRightMask * 0.94);
-    float topLeftRim = smoothstep(-0.08, -0.01, dOuter) * smoothstep(-0.1, 0.65, uv.y) * smoothstep(0.2, -0.4, uv.x);
-    col = lerp(col, float3(0.55, 0.65, 0.76), topLeftRim * 0.55);
+    // 4. Dynamic moving cool-white glossy crystal specular bevel slash gliding smoothly with 3D turn angle!
+    float2 bDir = normalize(float2(0.56 - yaw * 0.34, 0.83));
+    float bevelPlane = dot(uv, bDir);
+    float upperRightMask = smoothstep(0.47, 0.52, bevelPlane) * smoothstep(-0.16 + yaw * 0.10, -0.02 + yaw * 0.10, uv.x) * smoothstep(0.19, 0.28, uv.y);
+    float3 specCol = lerp(float3(0.74, 0.85, 0.95), float3(0.99, 0.995, 1.00), smoothstep(0.49, 0.72, bevelPlane));
+    col = lerp(col, specCol, upperRightMask * (0.90 + 0.08 * absYaw));
+    float topLeftRim = smoothstep(-0.085, -0.01, dOuter) * smoothstep(-0.1, 0.65, uv.y) * smoothstep(0.25, -0.40, uv.x);
+    col = lerp(col, float3(0.62, 0.72, 0.84), topLeftRim * (0.55 + 0.25 * absYaw));
 
     return saturate(col);
 }
@@ -634,8 +656,8 @@ float4 shadeAmiya(float2 at) {
         float3 leafHi = float3(0.470, 0.765, 0.365);
         col = lerp(leafBase, leafHi, smoothstep(-0.15, 0.45, nrm.y * 0.5 + nrm.z * 0.6));
     } else {
-        // PRTS custom mouth props (oriKind 0=Originite Prime, 1=Orundum, 2=120ml Sanity Potion)!
-        if (oriKind < 0.5) col = shadeOriginium(oriUV, oriFront, u.view.w);
+        // PRTS custom mouth props (oriKind 0=3D Originite Prime, 1=Orundum, 2=120ml Sanity Potion)!
+        if (oriKind < 0.5) col = shadeOriginium(oriUV, oriFront, u.headF.x, u.headF.y, u.view.w);
         else if (oriKind < 1.5) col = shadeOrundum(oriUV, oriFront, u.view.w);
         else col = shadeSanity(oriUV, oriFront, u.view.w);
     }
