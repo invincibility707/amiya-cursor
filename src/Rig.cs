@@ -224,13 +224,14 @@ sealed class Rig
         float breathe = sin(time * 2.4f);
 
         // V5: Lower center of gravity, much fuller forward-protruding pear tummy, snug nestled head (zero tall neck!)
+        // During Act.roll (tuck -> 1), compact the belly slightly back/inward and keep head proud so face never intersects tummy!
         V3 rump = new V3(-6.8f + dHip.x * 0.32f, dHip.y * 0.62f, max(15.5f, 22.0f + clamp(dHip.z, -9f, 8f) * 0.34f - sleepK * 2.4f));
-        V3 belly = new V3(12.2f + dChest.x * 0.36f + bx * 0.55f, dChest.y * 0.62f + by * 0.65f, max(14.8f, 21.0f + clamp(dChest.z, -10f, 8f) * 0.36f - sleepK * 2.8f - abs(bx) * 0.12f));
-        V3 chest = new V3(6.2f + dChest.x * 0.38f + bx * 0.25f, dChest.y * 0.64f + by * 0.35f, max(22.0f, 34.0f + clamp(dChest.z, -14f, 8f) * 0.40f - sleepK * 4.0f));
-        V3 aHead = new V3(7.4f + dHead.x * 0.34f, dHead.y * 0.68f + by * 0.18f, max(28.5f, 45.8f + clamp(dHead.z, -18f, 8f) * 0.44f - sleepK * 6.0f - tuck * 14.0f));
+        V3 belly = new V3(12.2f + dChest.x * 0.36f + bx * 0.55f - tuck * 3.4f, dChest.y * 0.62f + by * 0.65f, max(14.8f, 21.0f + clamp(dChest.z, -10f, 8f) * 0.36f - sleepK * 2.8f - abs(bx) * 0.12f));
+        V3 chest = new V3(6.2f + dChest.x * 0.38f + bx * 0.25f - tuck * 1.4f, dChest.y * 0.64f + by * 0.35f, max(22.0f, 34.0f + clamp(dChest.z, -14f, 8f) * 0.40f - sleepK * 4.0f));
+        V3 aHead = new V3(7.4f + dHead.x * 0.34f + tuck * 4.6f, dHead.y * 0.68f + by * 0.18f, max(30.5f, 45.8f + clamp(dHead.z, -18f, 8f) * 0.44f - sleepK * 6.0f - tuck * 6.2f));
 
         // Head orientation frame
-        float pitch = clamp(pose.headPitch - 0.10f, -0.85f, 0.65f);
+        float pitch = clamp(pose.headPitch * (1f - tuck * 0.45f) - 0.10f, -0.52f, 0.65f);
         float cyaw = cos(pose.headYaw), syaw = sin(pose.headYaw), cp = cos(pitch), sp = sin(pitch), cr2 = cos(pose.headRoll), sr = sin(pose.headRoll);
         F = new V3(cyaw * cp, syaw * cp, sp); V3 L0 = new V3(-syaw, cyaw, 0), U0 = V3.Cross(F, L0);
         L = L0 * cr2 + U0 * sr; U = U0 * cr2 - L0 * sr;
@@ -239,9 +240,10 @@ sealed class Rig
 
         // ===== 1. SILKY-SMOOTH MONOTONIC PEAR/BOULDER BUNNY VOLUME (ZERO BACK LUMPS — p1 FIX!) =====
         bool bare = s.skin == BunnySkin.bare;
-        float rCore = (21.4f + breathe * 0.32f) * chScale;
-        float rBelly = (24.6f + breathe * 0.55f + sleepK * 1.6f) * chScale;
-        float rChest = 19.6f * chScale;
+        float rollTight = 1f - tuck * 0.11f;
+        float rCore = (21.4f + breathe * 0.32f) * chScale * rollTight;
+        float rBelly = (24.6f + breathe * 0.55f + sleepK * 1.6f) * chScale * rollTight;
+        float rChest = 19.6f * chScale * rollTight;
         V3 fwd = new V3(1, 0, 0.10f).Unit;
 
         // Single clean smooth lower pear volume (rump -> huge round bulging forward tummy)
@@ -400,10 +402,10 @@ sealed class Rig
         }
         else if (s.mouthItem == MouthItem.originium)
         {
-            // PRTS Originite Prime hexagonal faceted crystal clenched cheekily in her mouth!
-            V3 oriC = HA(21.2f + munch * 0.35f, wiggle * 0.32f, -8.2f + munch * 0.65f);
-            V3 oriAxis = (U * 0.94f - L * 0.34f).Unit * (7.6f * hs);
-            Add(oriC + oriAxis, 10.0f * hs, oriC - oriAxis, 10.0f * hs, Part.originium, 0, F, 0, 1, 0);
+            // PRTS Originite Prime asymmetric multi-faceted translucent smoky-obsidian crystal clenched in her mouth!
+            V3 oriC = HA(21.4f + munch * 0.35f, wiggle * 0.32f, -9.0f + munch * 0.65f);
+            V3 oriAxis = (U * 0.98f - L * 0.16f).Unit * (7.8f * hs);
+            Add(oriC + oriAxis, 10.6f * hs, oriC - oriAxis, 10.6f * hs, Part.originium, 0, F, 0, 1, 0);
             o.bones.Add(new[] { Flat(oriC + oriAxis), Flat(oriC), Flat(oriC - oriAxis) });
         }
         else if (s.mouthItem == MouthItem.orundum)

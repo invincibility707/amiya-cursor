@@ -27,7 +27,7 @@ static class Effects
         a.toyShow > 0.02f || a.sprinting || !string.IsNullOrEmpty(a.sayText)
         || a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws
         || a.act == Act.sleep || a.act == Act.meow || a.act == Act.purr || a.act == Act.fall
-        || a.act == Act.loading
+        || a.act == Act.loading || a.act == Act.sing
         || a.cursorKind == CursorKind.no || a.cursorKind == CursorKind.help
         || (a.minimalCursorBadge && a.cursorKind != CursorKind.normal);
 
@@ -65,6 +65,9 @@ static class Effects
             }
             case Act.loading:
                 DrawLoadingHalo(g, a, hx, top);
+                break;
+            case Act.sing:
+                DrawSingNotes(g, a, hx, top);
                 break;
             case Act.sleep when t > 1.2f:
                 for (int i = 0; i < 3; i++)
@@ -119,6 +122,25 @@ static class Effects
             var col = Style.Rgb(cols[i % 8]); var pts = f.bones[i].Select(p => new PointF(p.x, p.y)).ToArray();
             Line(g, pts, col, 1.3f, null);
             using (var p = new Pen(col, 0.7f)) foreach (var q in pts) { g.FillEllipse(Brushes.White, q.X - 1.5f, q.Y - 1.5f, 3, 3); g.DrawEllipse(p, q.X - 1.5f, q.Y - 1.5f, 3, 3); }
+        }
+    }
+
+    /// Colorful rising musical notes (♪ ♫ ♬) floating around the head during silent Act.sing.
+    static void DrawSingNotes(Graphics g, Animator a, float hx, float top)
+    {
+        string[] glyphs = { "\u266A", "\u266B", "\u266C", "\u266A" };
+        Color[] palette = { Style.Rgb("4FC4EE"), Style.Rgb("FFAD38"), Style.Rgb("F06E88"), Style.Rgb("5CC89B") };
+        float t = a.t;
+        for (int i = 0; i < 4; i++)
+        {
+            float k = (t / 2.2f + i * 0.25f) % 1f;
+            float alpha = Math.Min(1f, k * 5.0f) * (1f - Math.Max(0f, (k - 0.65f) / 0.35f));
+            if (alpha <= 0.02f) continue;
+            float side = (i % 2 == 0) ? 1f : -1f;
+            float nx = Math.Min(Math.Max(hx + side * (16f + 16f * k) + Sin(k * 9.0f + i * 1.4f) * 3.5f, 16f), Rig.CanvasW - 16f);
+            float ny = Math.Min(Math.Max(top + 2f + 36f * k, 20f), Rig.CanvasH - 16f);
+            float sz = 11.5f + 5.0f * (float)Math.Sin(k * Math.PI);
+            Text(g, glyphs[i], nx, ny, sz, Fade(palette[i], alpha), Fade(White, alpha), 0.19f);
         }
     }
 

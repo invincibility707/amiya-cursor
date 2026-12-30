@@ -81,12 +81,42 @@ static class SelfTest
             Go(0.8, f, (t, i) => At(away.x, away.y));
             Check("catches up after dizzy recovery", arrivedGap < 45 && f.anim.act == Act.idle, $"gap={arrivedGap:0.0}, act={f.anim.act}");
         }
-        f = Fresh(); s = Go(60, f, (t, i) => At(500, 500)); Check("sits, then sleeps", s.Contains(Act.sit) && f.anim.act == Act.sleep); Check("wakes", Go(0.3, f, (t, i) => At(530, 500)).Contains(Act.wake));
-        f = Fresh(); f.allowSleep = false; Check("no nap when off", !Go(60, f, (t, i) => At(500, 500)).Contains(Act.sleep));
+        {
+            // Post-dizzy click MUST NOT teleport: keeps 360-degree capped sprint back to cursor!
+            var fc = Fresh(); for (int i = 0; i < 200 && fc.anim.act != Act.fall; i++) fc.step(1 / 60.0, At(500 + 150.0 * Math.Sin(i / 60.0 * 2 * Math.PI * 4.0), 500));
+            var awayC = new P2(fc.pos.x + 620, fc.pos.y + 140);
+            for (int i = 0; i < 220 && !fc.anim.finished; i++) fc.step(1 / 60.0, At(awayC.x, awayC.y));
+            double maxClickStep = 0; bool stayedSprint = true;
+            for (int i = 0; i < 24; i++)
+            {
+                var prev = fc.pos; var m = At(awayC.x, awayC.y);
+                if (i == 0 || i == 6 || i == 12) { m.leftClicks = 1; m.left = true; }
+                if (i == 16) m.rightClicks = 1;
+                fc.step(1 / 60.0, m);
+                maxClickStep = Math.Max(maxClickStep, M.hypot(fc.pos.x - prev.x, fc.pos.y - prev.y));
+                if (i < 16 && fc.gap > 80) stayedSprint &= fc.anim.act == Act.run && fc.anim.sprinting;
+            }
+            Go(1.2, fc, (t, i) => At(awayC.x, awayC.y));
+            Check("clicking after dizzy recovery never teleports and keeps capped sprint", stayedSprint && maxClickStep > 5 && maxClickStep < 25 && fc.gap < 45, $"sprint={stayedSprint}, maxStep={maxClickStep:0.0}, gap={fc.gap:0.0}");
+        }
+        f = Fresh(); s = Go(45, f, (t, i) => At(500, 500)); Check("sits, then sleeps", s.Contains(Act.sit) && f.anim.act == Act.sleep); Check("wakes", Go(0.3, f, (t, i) => At(530, 500)).Contains(Act.wake));
+        f = Fresh(); f.allowSleep = false; var idleMix = Go(70, f, (t, i) => At(500, 500));
+        Check("no nap when off, includes singing or stretching during idle", !idleMix.Contains(Act.sleep) && (idleMix.Contains(Act.sing) || idleMix.Contains(Act.stretch)), string.Join(",", idleMix));
         Follower Left(Plaything toy) { var q = Fresh(); q.toy = toy; return q; }
-        f = Left(Plaything.yarn); Check("does not play too soon", !Go(8, f, (t, i) => At(500, 500)).Contains(Act.play)); s = Go(40, f, (t, i) => At(500, 500));
-        Check("plays when left alone, with breaks", s.Contains(Act.play) && s.Contains(Act.sit) && !s.Contains(Act.sleep)); Go(40, f, (t, i) => At(500, 500)); Check("sleeps after playing", f.anim.act == Act.sleep);
+        f = Left(Plaything.yarn); Check("does not play too soon", !Go(8, f, (t, i) => At(500, 500)).Contains(Act.play)); s = Go(23, f, (t, i) => At(500, 500));
+        Check("plays when left alone, with breaks", s.Contains(Act.play) && s.Contains(Act.sit) && !s.Contains(Act.sleep)); Go(25, f, (t, i) => At(500, 500)); Check("sleeps after playing", f.anim.act == Act.sleep);
         f = Left(Plaything.fish); Check("plays nothing while you type", !Go(60, f, (t, i) => { var m = At(500, 500); m.typed = i % 60 == 0; return m; }).Contains(Act.play));
+        {
+            // Auto-transparent / semi-transparent states suppress ALL idle actions (sit, sleep, sing, stretch, play, toy chase)
+            var fs = Fresh(); fs.toy = Plaything.carrot;
+            var actsSup = Go(45, fs, (t, i) => { var m = At(500, 500); m.suppressIdle = true; m.tossedToy = new P2(700, 500); return m; });
+            var ft = Fresh(); ft.toy = Plaything.carrot;
+            var actsTxt = Go(45, ft, (t, i) => { var m = At(500, 500); m.cursorKind = CursorKind.text; m.tossedToy = new P2(700, 500); return m; });
+            var fx = Fresh(); fx.toy = Plaything.carrot;
+            var actsCross = Go(45, fx, (t, i) => { var m = At(500, 500); m.cursorKind = CursorKind.cross; m.tossedToy = new P2(700, 500); return m; });
+            bool noIdle(HashSet<Act> hs) => !hs.Contains(Act.sit) && !hs.Contains(Act.sleep) && !hs.Contains(Act.sing) && !hs.Contains(Act.stretch) && !hs.Contains(Act.play);
+            Check("translucent and typing states suppress all idle actions and toy chasing", noIdle(actsSup) && noIdle(actsTxt) && noIdle(actsCross) && !fs.chasingToy && !ft.chasingToy && !fx.chasingToy);
+        }
         foreach (var toy in Toys.Real)
         {
             f = Left(toy); Go(18, f, (t, i) => At(500, 500)); Check("plays with " + toy, f.anim.act == Act.play && f.anim.toy == toy && f.anim.toyShow > 0.95f);
@@ -140,6 +170,12 @@ static class SelfTest
             double retGap = fRet.gap;
             Go(0.8, fRet, (t, i) => { var m = At(retMouse.x, retMouse.y); m.tossedToy = farToy; return m; });
             Check("moving mouse during toy chase triggers dizzy-style sprint return", wasChasing && exitedChase && sawSprint && sawRun && maxStep > 5 && maxStep < 25 && retGap < 45 && fRet.anim.act == Act.idle, $"chase={wasChasing}, sprint={sawSprint}, run={sawRun}, maxStep={maxStep:0.0}, gap={retGap:0.0}, act={fRet.anim.act}");
+        }
+        {
+            // Toy chase with random burst rest still allows idle sleep eventually instead of kicking nonstop forever
+            var fIdleToy = Fresh(); var nearToy = new P2(640, 500); bool sawBat = false;
+            var actsWithToy = Go(55, fIdleToy, (t, i) => { var m = At(500, 500); m.tossedToy = nearToy; if (fIdleToy.battedToy != null) sawBat = true; return m; });
+            Check("randomized desktop toy chase still allows sit and sleep between bursts", sawBat && actsWithToy.Contains(Act.sit) && actsWithToy.Contains(Act.sleep), $"bat={sawBat}, act={fIdleToy.anim.act}");
         }
         {
             var allToss = (TossKind[])Enum.GetValues(typeof(TossKind));

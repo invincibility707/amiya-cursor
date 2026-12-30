@@ -83,6 +83,7 @@
     "move.meow": "Talk",
     "move.roll": "Roll",
     "move.play": "Play",
+  "move.sing": "Sing",
     "edit.name": "Name",
     "edit.copyNote": "Change anything to start your own copy.",
     "edit.copyName": "My {name}",

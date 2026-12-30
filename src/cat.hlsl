@@ -32,8 +32,21 @@ float sdCrystal(float2 p, float2 c, float2 ax, float rad, out float2 uv) {
     float2 rv = float2(ax.y, -ax.x);
     float2 d = p - c;
     uv = float2(dot(d, rv), dot(d, ax)) / max(rad, 1e-3);
-    float2 sc = float2(uv.x * 1.06, uv.y * 0.90);
-    return sdHexUnit(sc, 0.84) * rad;
+    // Exact 6-vertex asymmetric PRTS Originite Prime gem silhouette (CCW vertices -> right-hand outward normal (+e.y, -e.x))
+    float2 v0 = float2( 0.21,  0.96);
+    float2 v1 = float2(-0.55,  0.71);
+    float2 v2 = float2(-0.91, -0.05);
+    float2 v3 = float2(-0.25, -0.95);
+    float2 v4 = float2( 0.66, -0.68);
+    float2 v5 = float2( 0.92,  0.05);
+    float2 e0 = v1 - v0, e1 = v2 - v1, e2 = v3 - v2, e3 = v4 - v3, e4 = v5 - v4, e5 = v0 - v5;
+    float d0 = dot(uv - v0, normalize(float2(e0.y, -e0.x)));
+    float d1 = dot(uv - v1, normalize(float2(e1.y, -e1.x)));
+    float d2 = dot(uv - v2, normalize(float2(e2.y, -e2.x)));
+    float d3 = dot(uv - v3, normalize(float2(e3.y, -e3.x)));
+    float d4 = dot(uv - v4, normalize(float2(e4.y, -e4.x)));
+    float d5 = dot(uv - v5, normalize(float2(e5.y, -e5.x)));
+    return max(max(max(d0, d1), max(d2, d3)), max(d4, d5)) * rad;
 }
 
 // Sharp diamond SDF for the p2 dark-gold Rhodes Island left-sleeve shoulder patch.
@@ -239,82 +252,86 @@ float3 shadeSanity(float2 uv, float frontDot, float t) {
     return saturate(col);
 }
 
-// Shade PRTS Originite Prime crystal face with 3D perspective bevel thickness, internal parallax depth & dynamic specular gleam.
+// Shade 1:1 PRTS Originite Prime high-contrast cel-shaded chunky crystal with crisp solid black facet ink lines & broken ◇!
 float3 shadeOriginium(float2 uv, float frontDot, float yawDot, float pitchDot, float t) {
-    float yaw = clamp(yawDot, -0.85, 0.85);
-    float pitch = clamp(pitchDot, -0.50, 0.50);
-    float absYaw = abs(yaw);
-    float foreshorten = lerp(1.0, 0.76, absYaw);
-    float2 persp = float2(yaw * 0.16, pitch * 0.08);
+    float yaw = clamp(yawDot, -0.80, 0.80);
+    float pitch = clamp(pitchDot, -0.45, 0.45);
+    float pulse = 0.91 + 0.09 * sin(t * 3.4);
+    float2 persp = float2(yaw * 0.16, pitch * 0.09);
 
-    float dOuter = sdHexUnit(float2(uv.x * 1.06, uv.y * 0.90), 0.84);
-    // Front obsidian aperture shifts with 3D perspective, exposing a thick sculpted 3D side-wall bevel as Fat Bunny turns!
-    float2 uvTable = uv - persp * 0.95;
-    float dCore = sdHexUnit(float2((uvTable.x - 0.04) * 1.15 / foreshorten, (uvTable.y + 0.02) * 0.96), 0.55);
+    // 1. High-contrast molten golden-amber striated interior core (shifts opposite persp for genuine 3D volume!)
+    float2 uvCore = uv + persp * 0.78;
+    float grad = clamp(0.46 + uvCore.x * 0.42 + uvCore.y * 0.34, 0.0, 1.0);
+    float3 coreCol = lerp(float3(0.28, 0.09, 0.015), float3(0.92, 0.42, 0.05), smoothstep(0.05, 0.52, grad));
+    coreCol = lerp(coreCol, float3(1.00, 0.88, 0.36), smoothstep(0.42, 0.95, grad) * 0.94);
+    float st = sin(uvCore.x * 16.0 - uvCore.y * 22.0 + sin(uvCore.y * 12.0) * 0.85);
+    coreCol = lerp(coreCol * 0.42, coreCol * 1.28, smoothstep(0.08, 0.56, st)) * pulse;
 
-    // 1. Dark obsidian 3D beveled crystal shell + dynamic exposed side-wall thickness facet
-    float3 obsDark = float3(0.075, 0.088, 0.120);
-    float3 obsMid = float3(0.165, 0.195, 0.258);
-    float3 obsSlate = float3(0.245, 0.295, 0.385);
-    float3 obsWarm = float3(0.320, 0.165, 0.070);
-    float leftFacet = smoothstep(-0.15, -0.55, uv.x) * smoothstep(-0.55, 0.45, uv.y);
-    float botWarm = smoothstep(0.05, -0.55, uv.y) * smoothstep(-0.3, 0.55, uv.x);
-    float3 col = lerp(obsDark, obsMid, leftFacet * 0.85);
-    col = lerp(col, obsWarm, botWarm * 0.58);
+    // 2. Outer girdle & steeply raised front crown vertices (shifted slightly left/right with head turn to reveal chunky side walls!)
+    float2 g0 = float2( 0.21,  0.96);
+    float2 g1 = float2(-0.55,  0.71);
+    float2 g2 = float2(-0.91, -0.05);
+    float2 g3 = float2(-0.25, -0.95);
+    float2 g4 = float2( 0.66, -0.68);
+    float2 g5 = float2( 0.92,  0.05);
+    float2 f0 = float2(-0.10,  0.60) - persp * 0.62;
+    float2 f1 = float2( 0.54,  0.27) - persp * 0.62;
+    float2 f2 = float2( 0.36, -0.52) - persp * 0.62;
+    float2 f3 = float2(-0.21, -0.29) - persp * 0.62;
+    float2 f4 = float2(-0.50,  0.14) - persp * 0.46;
 
-    // Exposed 3D side-thickness bevel wall on the trailing (-yaw) side of the turning crystal
-    float sideDir = yaw >= 0.0 ? -1.0 : 1.0;
-    float sideWall = smoothstep(-0.08, 0.46, uv.x * sideDir) * smoothstep(0.10, 0.55, absYaw);
-    float3 sideCol = lerp(obsWarm * 0.92, obsSlate, smoothstep(-0.35, 0.35, uv.y));
-    col = lerp(col, sideCol, sideWall * 0.72);
+    // Convex facet signed distances via CCW outward normals (+e.y, -e.x)
+    float2 w0 = f3 - f0, w1 = f2 - f3, w2 = f1 - f2, w3 = f0 - f1;
+    float dWin = max(max(dot(uv - f0, normalize(float2(w0.y, -w0.x))), dot(uv - f3, normalize(float2(w1.y, -w1.x)))),
+                     max(dot(uv - f2, normalize(float2(w2.y, -w2.x))), dot(uv - f1, normalize(float2(w3.y, -w3.x)))));
+    float winMask = smoothstep(0.035, -0.025, dWin);
 
-    // 2. Recessed 3D glowing golden-amber crystalline core with real depth-parallax internal striations
-    float coreMask = smoothstep(0.06, -0.05, dCore);
-    float pulse = 0.93 + 0.07 * sin(t * 3.4);
-    float2 uvDeep = uv + persp * 0.78;
-    float grad = clamp(0.55 + uvDeep.x * 0.36 + uvDeep.y * 0.26, 0.0, 1.0);
-    float3 coreDeep = float3(0.38, 0.15, 0.03);
-    float3 coreOrange = float3(0.88, 0.43, 0.09);
-    float3 coreGold = float3(1.00, 0.83, 0.34);
-    float3 coreCol = lerp(coreDeep, coreOrange, smoothstep(0.05, 0.58, grad));
-    coreCol = lerp(coreCol, coreGold, smoothstep(0.44, 0.95, grad) * 0.88);
-    float st = sin(uvDeep.x * 16.0 - uvDeep.y * 19.0 + sin(uvDeep.y * 11.0) * 0.7);
-    float stBand = smoothstep(0.10, 0.55, st);
-    coreCol = lerp(coreCol * 0.60, coreCol * 1.24, stBand) * pulse;
-    float innerShadow = smoothstep(-0.15, -0.52, uvDeep.x) * smoothstep(0.25, -0.35, uvDeep.y);
-    coreCol *= lerp(1.0, 0.44, innerShadow);
-    // Subtle darkening at extreme grazing turn angles for genuine 3D depth
-    coreCol *= lerp(0.80, 1.04, clamp(frontDot * 0.6 + 0.4, 0.0, 1.0));
-    col = lerp(col, coreCol, coreMask);
+    float2 b0 = f0 - g0, b1 = f1 - f0, b2 = g0 - f1;
+    float dWhite = max(max(dot(uv - g0, normalize(float2(b0.y, -b0.x))), dot(uv - f0, normalize(float2(b1.y, -b1.x)))),
+                       dot(uv - f1, normalize(float2(b2.y, -b2.x))));
+    float whiteMask = smoothstep(0.03, -0.025, dWhite);
 
-    // Sculpted 3D inner crystal shoulder ridge catching warm golden-white rim glint as head turns
-    float ridge = exp(-abs(dCore) * 26.0);
-    float ridgeLit = smoothstep(-0.35, 0.55, uv.y - uv.x * yaw * 0.7);
-    col += lerp(float3(0.95, 0.58, 0.22), float3(0.92, 0.96, 1.00), ridgeLit * (0.25 + 0.55 * absYaw)) * ridge * (0.44 + 0.30 * absYaw);
+    float2 r0 = f1 - g0, r1 = g5 - f1, r2 = g0 - g5;
+    float dRightBev = max(max(dot(uv - g0, normalize(float2(r0.y, -r0.x))), dot(uv - f1, normalize(float2(r1.y, -r1.x)))),
+                          dot(uv - g5, normalize(float2(r2.y, -r2.x))));
+    float rightBevMask = smoothstep(0.03, -0.025, dRightBev);
 
-    // 3. Iconic luminous broken orange-white diamond ring (◇ floating proud in 3D perspective with foreshortening!)
-    float2 rc = (uv - persp * 1.12) - float2(0.03, 0.08);
-    rc.x /= foreshorten;
-    float2 rq = float2(rc.x * 0.866 - rc.y * 0.5, rc.x * 0.5 + rc.y * 0.866);
+    // 3. Distinct high-contrast cel-shaded PRTS side facets (obsidian-indigo left + warm copper-obsidian lower/right!)
+    float leftIndigo = smoothstep(-0.04, -0.52, uv.x) * smoothstep(0.55, -0.35, uv.y);
+    float lowWarm = smoothstep(0.10, -0.55, uv.y) * smoothstep(-0.35, 0.55, uv.x);
+    float3 col = lerp(float3(0.095, 0.112, 0.175), float3(0.195, 0.265, 0.435), leftIndigo * 0.85);
+    col = lerp(col, float3(0.460, 0.215, 0.065), lowWarm * 0.78);
+    // Crisp cel value step between upper-left and lower-left crystal planes
+    float leftPlane = smoothstep(-0.02, 0.02, dot(uv - f4, normalize(float2(f3.y - f4.y, -(f3.x - f4.x)))));
+    col *= lerp(0.76, 1.14, leftPlane * smoothstep(0.05, -0.25, uv.x));
+
+    // 4. Tall tilted blazing golden-amber main window
+    col = lerp(col, coreCol * lerp(0.88, 1.08, clamp(frontDot * 0.5 + 0.5, 0.0, 1.0)), winMask);
+
+    // 5. High-contrast glowing broken orange-white square/diamond ring (◇) inside upper-center of main window
+    float2 rc = (uv - persp * 0.50) - float2(0.14, 0.22);
+    float2 rq = float2(rc.x * 0.8988 + rc.y * 0.4384, -rc.x * 0.4384 + rc.y * 0.8988);
     float dCenter = max(abs(rq.x), abs(rq.y));
-    float dBox = abs(dCenter - 0.255) - 0.068;
-    float gap = 1.0 - smoothstep(0.02, 0.055, 0.145 - length(rq - float2(0.255, -0.055)));
+    float dBox = abs(dCenter - 0.220) - 0.060;
+    float gap = 1.0 - smoothstep(0.018, 0.048, 0.120 - length(rq - float2(0.220, -0.048)));
     float ringVis = smoothstep(-0.35, 0.15, frontDot);
-    float hollow = smoothstep(0.19, 0.11, dCenter) * ringVis;
-    col = lerp(col, float3(0.24, 0.08, 0.02), hollow * 0.78);
-    float bloom = exp(-max(0.0, dBox) * 7.5) * 0.82 * ringVis;
-    col += float3(1.0, 0.42, 0.08) * bloom;
-    float ringCore = smoothstep(0.035, -0.02, dBox) * gap * ringVis;
-    col = lerp(col, float3(1.0, 0.96, 0.88), ringCore);
+    col = lerp(col, float3(0.24, 0.07, 0.02), smoothstep(0.160, 0.085, dCenter) * ringVis * 0.74 * winMask);
+    col += float3(1.00, 0.44, 0.08) * exp(-max(0.0, dBox) * 8.2) * 0.92 * ringVis * winMask;
+    col = lerp(col, float3(1.00, 0.99, 0.93), smoothstep(0.032, -0.018, dBox) * gap * ringVis * winMask);
 
-    // 4. Dynamic moving cool-white glossy crystal specular bevel slash gliding smoothly with 3D turn angle!
-    float2 bDir = normalize(float2(0.56 - yaw * 0.34, 0.83));
-    float bevelPlane = dot(uv, bDir);
-    float upperRightMask = smoothstep(0.47, 0.52, bevelPlane) * smoothstep(-0.16 + yaw * 0.10, -0.02 + yaw * 0.10, uv.x) * smoothstep(0.19, 0.28, uv.y);
-    float3 specCol = lerp(float3(0.74, 0.85, 0.95), float3(0.99, 0.995, 1.00), smoothstep(0.49, 0.72, bevelPlane));
-    col = lerp(col, specCol, upperRightMask * (0.90 + 0.08 * absYaw));
-    float topLeftRim = smoothstep(-0.085, -0.01, dOuter) * smoothstep(-0.1, 0.65, uv.y) * smoothstep(0.25, -0.40, uv.x);
-    col = lerp(col, float3(0.62, 0.72, 0.84), topLeftRim * (0.55 + 0.25 * absYaw));
+    // 6. Iconic gleaming ice-white upper-right triangular bevel & cool steel-slate far-right bevel
+    float3 whiteBevel = lerp(float3(0.68, 0.80, 0.92), float3(1.00, 1.00, 1.00), smoothstep(0.22, 0.86, uv.y + uv.x * 0.35));
+    col = lerp(col, whiteBevel, whiteMask);
+    float3 slateBevel = lerp(float3(0.14, 0.18, 0.26), float3(0.62, 0.74, 0.88), smoothstep(0.05, 0.80, uv.y));
+    col = lerp(col, slateBevel, rightBevMask);
+
+    // 7. Crisp solid anime black ink lines along ALL internal polyhedral facet ridges (matches DrawOriginium 1:1!)
+    float dInk = min(min(sdSeg2(uv, f0, f1), sdSeg2(uv, f1, f2)), min(sdSeg2(uv, f2, f3), sdSeg2(uv, f3, f0)));
+    dInk = min(dInk, min(min(sdSeg2(uv, g0, f0), sdSeg2(uv, g0, f1)), min(sdSeg2(uv, g1, f0), sdSeg2(uv, g5, f1))));
+    dInk = min(dInk, min(min(sdSeg2(uv, f0, f4), sdSeg2(uv, f4, f3)), min(sdSeg2(uv, g2, f4), sdSeg2(uv, g3, f3))));
+    dInk = min(dInk, sdSeg2(uv, g4, f2));
+    float inkLine = smoothstep(0.068, 0.026, dInk);
+    col = lerp(col, float3(0.082, 0.086, 0.114), inkLine * 0.94);
 
     return saturate(col);
 }
@@ -342,10 +359,10 @@ float4 shadeAmiya(float2 at) {
     // Group-separated SDFs so coat/lining/badges/carrot/leaves/originium stay razor-crisp against the smooth bunny body
     float dBody = 1e3, dCoat = 1e3, dLin = 1e3, dBadge = 1e3, dCar = 1e3, dLeaf = 1e3, dOri = 1e3;
     float dCape = 1e3, dHood = 1e3, dSlvL = 1e3, dSlvR = 1e3;
-    float dEarL = 1e3, dEarR = 1e3, dPaw = 1e3;
+    float dEarL = 1e3, dEarR = 1e3, dPaw = 1e3, dHead = 1e3;
     float S = 1e3, contact = 1e3;
 
-    float bodyZ = -1e4, coatZ = -1e4, linZ = -1e4, badgeZ = -1e4, carZ = -1e4, leafZ = -1e4, oriZ = -1e4;
+    float bodyZ = -1e4, coatZ = -1e4, linZ = -1e4, badgeZ = -1e4, carZ = -1e4, leafZ = -1e4, oriZ = -1e4, headZ = -1e4;
     float capeZ = -1e4, hoodZ = -1e4, slvLZ = -1e4, slvRZ = -1e4, pawZ = -1e4;
     float bodyND = 1e3, coatND = 1e3, linND = 1e3, carND = 1e3, leafND = 1e3;
     float bodyNZ = -1e4, coatNZ = -1e4, linNZ = -1e4, carNZ = -1e4, leafNZ = -1e4, oriNZ = -1e4;
@@ -427,6 +444,10 @@ float4 shadeAmiya(float2 at) {
                 float bw = exp(-max(d, -10.0) / 5.5);
                 bodyNrmSum += n3 * bw;
                 bodyWSum += bw;
+            }
+            if (part == 2) {
+                dHead = min(dHead, d);
+                if (d < 0 && zz > headZ) headZ = zz;
             }
             if (part == 8) { if (side > 0) dEarL = min(dEarL, d); else dEarR = min(dEarR, d); }
             if (part == 7) { dPaw = min(dPaw, d); if (d < 3.5) pawZ = max(pawZ, z + r * 0.5); }
@@ -545,7 +566,9 @@ float4 shadeAmiya(float2 at) {
         }
 
         // ===== p2 AUTHENTIC REAL RABBIT FACE (SOULFUL DUAL-GLINT EYES, PLUMP MUZZLE, WHISKERS, INVERTED-Y 人 MOUTH) =====
-        if (part <= 2 && hh > 0 && f > 0.05) {
+        // True 3D head-depth gate prevents eyes/muzzle/nose from bleeding onto the belly, neck, or back during Act.roll!
+        bool headFront = (dHead < 1.8) && (headZ > -9e3) && (headZ >= bodyZ - 2.2) && (vF.z > -0.22);
+        if (headFront && part <= 2 && hh > 0.025 && f > 0.24) {
             float es = .252 * u.p2.w, ex = .44;
             float2 e = float2(abs(l) - ex, uu - .13) / es;
             float fw = max(aa / u.headC.w / es * 1.1 / max(.3, abs(f)), .02);
@@ -620,7 +643,7 @@ float4 shadeAmiya(float2 at) {
             }
         }
         // Tiny cute V/T bunny nose sitting right atop the philtrum & muzzle pads
-        if (u.p2.z > 0 && part <= 2 && vF.z > -.20) {
+        if (u.p2.z > 0 && headFront && part <= 2 && vF.z > -0.18 && hh > 0.015 && f > 0.20) {
             float2 c = u.headC.xy + (vF.xy * .94 - vU.xy * .06) * u.headC.w;
             float2 g = (p - c) / u.headC.w;
             // Subtle V-shaped rabbit nose silhouette

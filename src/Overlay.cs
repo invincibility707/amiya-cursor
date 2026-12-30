@@ -296,7 +296,9 @@ sealed class Overlay
                         };
                         said = null;
                     }
-                    if (typed && !deaf && model.set.hideTyping && follower.idle > 0.3) typing = true;
+                    if (typed && !deaf && model.set.hideTyping && follower.mouseRest > 0.3) typing = true;
+                    bool autoTranslucent = cursorKind == CursorKind.text || cursorKind == CursorKind.cross || cursorKind == CursorKind.custom || menu;
+                    if (script == null) m.suppressIdle = typing || away || autoTranslucent;
                     ears.left = ears.right = ears.other = ears.x1 = ears.x2 = ears.events = 0; ears.scroll = 0;
 
                     var cur = model.Current;
@@ -307,10 +309,10 @@ sealed class Overlay
                     if (follower.battedToy is P2 bt && chasedKind is TossKind bk && toys.TryGetValue(bk, out var hitToy) && hitToy.Present)
                     {
                         hitToy.BatByPet(bt.x, -bt.y, S);
-                        toyCooldowns[bk] = now + 3.2;
+                        toyCooldowns[bk] = now + M.random(2.5, 6.0);
                     }
                     if (script == null && follower.cue is Act cue) model.Sound(cue);
-                    if (follower.idle < 0.05 || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
+                    if (follower.mouseRest < 0.05 || deaf) typing = false;
 
                     // Replace system pointers according to takeover mode & dot style. Restored immediately when paused/away.
                     string dotStyle = typing ? "none" : model.EffectiveDotStyle;
@@ -355,7 +357,7 @@ sealed class Overlay
                         float ox = (float)((left - x0) / z), oy = (float)((y0 - bottom) / z);
                         byte fadeByte = (byte)Math.Round(255 * Math.Max(0, Math.Min(1, effAlpha)));
                         bool effectsActive = Effects.Active(anim);
-                        bool fastEffect = anim.toyShow > 0.02f || anim.sprinting || !string.IsNullOrEmpty(anim.sayText) || anim.act == Act.leftPaw || anim.act == Act.rightPaw || anim.act == Act.bothPaws || anim.act == Act.meow || anim.act == Act.purr || anim.act == Act.fall || anim.act == Act.loading || anim.cursorKind == CursorKind.no;
+                        bool fastEffect = anim.toyShow > 0.02f || anim.sprinting || !string.IsNullOrEmpty(anim.sayText) || anim.act == Act.leftPaw || anim.act == Act.rightPaw || anim.act == Act.bothPaws || anim.act == Act.meow || anim.act == Act.purr || anim.act == Act.fall || anim.act == Act.loading || anim.act == Act.sing || anim.cursorKind == CursorKind.no;
                         bool steadyRest = !fastEffect && (anim.act == Act.sleep || ((anim.act == Act.idle || anim.act == Act.sit) && follower.idle > 1.2));
                         int timeBucket = !steadyRest || script != null || watch != null ? ++frameSeq : (anim.act == Act.sleep ? (int)(anim.time * 8f) : (int)(anim.time * 12f));
                         int oxQ = (int)Math.Round(ox * 40f), oyQ = (int)Math.Round(oy * 40f), headQ = (int)Math.Round((anim.heading + anim.spin) * 160f);
@@ -408,7 +410,7 @@ sealed class Overlay
                     // Frame pacing: respect FPS cap + automatic <=60 FPS battery saver, dropping rate further while napping/idle.
                     int effCap = model.set.fpsCap;
                     if (onBattery && model.set.batterySaver) effCap = effCap <= 0 ? 60 : Math.Min(effCap, 60);
-                    bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !anyToyMoving && !follower.chasingToy && follower.anim.act != Act.play && !follower.anim.sprinting;
+                    bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !anyToyMoving && !follower.chasingToy && follower.anim.act != Act.play && follower.anim.act != Act.sing && !follower.anim.sprinting;
                     if (script != null) Thread.Sleep(8);
                     else if (follower.anim.act == Act.sleep && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
                     else if (quiet) Thread.Sleep(26);

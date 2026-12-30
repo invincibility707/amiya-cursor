@@ -405,11 +405,12 @@ static class Toys
         });
     }
 
-    static void RenderScene3D(Graphics g, List<DrawItem> items)
+    static void RenderScene3D(Graphics g, List<DrawItem> items, Color? haloColor = null, float haloWidth = 3.4f)
     {
         items.Sort((a, b) => a.z.CompareTo(b.z));
-        // Pass 1: Unified crisp white sticker outer halo (FAFAF7)
-        using (var haloPolyPen = Round(Style.Rgb("FAFAF7"), 3.4f))
+        Color hCol = haloColor ?? Style.Rgb("FAFAF7");
+        // Pass 1: Unified crisp outer contour halo (white sticker halo by default, or bold anime black outline for Originite Prime)
+        using (var haloPolyPen = Round(hCol, haloWidth))
         {
             foreach (var it in items)
             {
@@ -417,7 +418,7 @@ static class Toys
                 if (it.haloSeg.HasValue)
                 {
                     var seg = it.haloSeg.Value;
-                    using (var sp = Round(Style.Rgb("FAFAF7"), seg.w)) g.DrawLine(sp, seg.a, seg.b);
+                    using (var sp = Round(hCol, seg.w)) g.DrawLine(sp, seg.a, seg.b);
                 }
             }
         }
@@ -484,9 +485,10 @@ static class Toys
         g.Restore(st);
     }
 
-    /// True 3D PRTS 至纯源石 (Originite Prime): closed double-beveled asymmetric obsidian hexagonal polyhedron,
-    /// dynamic cool-white upper-right specular bevel, recessed 3D golden-amber crystalline core with parallax shards,
-    /// perspective-projected floating broken diamond ring (◇), and 3D-orbiting golden sparkles.
+    /// True 3D PRTS 至纯源石 (Originite Prime): plump, chunky 30-facet asymmetric cel-shaded mineral crystal
+    /// (Z-depth ~95% of width via thick 7.2-unit equatorial girdle walls + steep front crown & back pavilion;
+    /// bold anime black outer contour + solid black ink on all facet junctions; high-contrast obsidian-indigo,
+    /// gleaming ice-white upper-right bevel, blazing molten-gold striated window & luminous broken ◇).
     public static void DrawOriginium(Graphics g, float x, float y, float scale, float angleRad, float time)
     {
         if (scale <= 1e-4f || !float.IsFinite(scale)) return;
@@ -496,231 +498,284 @@ static class Toys
         var st = g.Save();
         g.TranslateTransform(x, y); g.ScaleTransform(scale, scale);
 
-        float pitch = 0.24f + 0.14f * sin(time * 2.0f);
-        float yaw = -0.26f + 0.42f * sin(time * 1.40f) + angleRad * 0.72f;
-        float roll = angleRad * 0.35f + 0.08f * sin(time * 1.7f);
+        // Oblique ~20-34 deg 3D hero view balancing bold chunky side/top thickness with iconic PRTS blazing golden window & ◇!
+        // Smoothly tumbles full 360 deg on all axes when tossed/rolling.
+        float pitch = 0.25f + 0.13f * sin(time * 1.85f) + angleRad * 0.30f;
+        float yaw = -0.36f + 0.30f * sin(time * 1.32f) + angleRad * 0.78f;
+        float roll = angleRad * 0.40f + 0.05f * sin(time * 1.55f);
         Mat3 rot = Mat3.Euler(pitch, yaw, roll);
-        float pulse = 0.88f + 0.12f * sin(time * 4.4f);
+        float pulse = 0.90f + 0.10f * sin(time * 4.2f);
 
-        var items = new List<DrawItem>(48);
-        Color ink = Style.Rgb("14171F");
-        Color obsDeep = Style.Rgb("12151C");
-        Color obsMid = Style.Rgb("202633");
-        Color obsSlate = Style.Rgb("2D3443");
-        Color obsWarm = Style.Rgb("6C3914");
+        var items = new List<DrawItem>(64);
+        Color ink = Style.Rgb("15161D");
+        V3 keyDir = new V3(-0.34f, 0.72f, 0.60f).Unit;
 
-        // Asymmetric PRTS hexagonal crystal profile ordered strictly counter-clockwise (0=top-right, 1=top-left, 2=left, 3=bottom, 4=bottom-right, 5=right)
-        V2[] hex = {
-            new V2( 2.6f,  12.4f), new V2(-7.6f,   9.2f), new V2(-11.2f, -2.8f),
-            new V2(-2.2f, -12.4f), new V2( 8.8f,  -9.6f), new V2( 11.4f,  2.0f)
+        // 22-vertex plump 3D crystal solid (width ~20.6, height ~22.2, depth ~19.6 => 95% depth-to-width ratio, NEVER flat!)
+        // 0..5: Front girdle ring (Z=+3.4..+3.9), 6..11: Back girdle ring (Z=-3.4..-3.9),
+        // 12..16: Steep raised front crown (Z=+7.8..+9.8), 17..21: Full symmetric back pavilion (Z=-7.8..-9.8)
+        V3[] V = {
+            // 0..5: Front equatorial girdle (exact PRTS asymmetric gem silhouette!)
+            new V3(  2.4f,  11.0f,  3.4f), // 0: GF0 Top crystal peak
+            new V3( -6.2f,   8.0f,  3.2f), // 1: GF1 Upper-left shoulder
+            new V3(-10.2f,  -0.5f,  3.5f), // 2: GF2 Far-left corner
+            new V3( -2.8f, -10.8f,  3.3f), // 3: GF3 Bottom crystal apex
+            new V3(  7.5f,  -7.8f,  3.5f), // 4: GF4 Lower-right shoulder
+            new V3( 10.4f,   0.6f,  3.8f), // 5: GF5 Far-right peak
+            // 6..11: Back equatorial girdle (creates 6 thick ~7.0-unit sculptural 3D side walls!)
+            new V3(  2.4f,  11.0f, -3.4f), // 6: GB0
+            new V3( -6.2f,   8.0f, -3.2f), // 7: GB1
+            new V3(-10.2f,  -0.5f, -3.5f), // 8: GB2
+            new V3( -2.8f, -10.8f, -3.3f), // 9: GB3
+            new V3(  7.5f,  -7.8f, -3.5f), // 10: GB4
+            new V3( 10.4f,   0.6f, -3.8f), // 11: GB5
+            // 12..16: Steep raised front crown ridge (bold PRTS molten window proportion + steep 3D gem flanks!)
+            new V3( -2.1f,   7.1f,  9.4f), // 12: F0 top-center brow
+            new V3(  6.1f,   3.3f,  9.8f), // 13: F1 upper-right ridge
+            new V3(  4.5f,  -6.1f,  9.2f), // 14: F2 lower-right window corner
+            new V3( -2.9f,  -3.8f,  9.5f), // 15: F3 lower-left window corner
+            new V3( -5.9f,   1.6f,  7.8f), // 16: F4 mid-left indigo-obsidian shoulder
+            // 17..21: Full plump back pavilion ridge (Z = -7.8..-9.8 -> identical thick 3D body from behind!)
+            new V3( -2.1f,   7.1f, -9.4f), // 17: B0
+            new V3(  6.1f,   3.3f, -9.8f), // 18: B1
+            new V3(  4.5f,  -6.1f, -9.2f), // 19: B2
+            new V3( -2.9f,  -3.8f, -9.5f), // 20: B3
+            new V3( -5.9f,   1.6f, -7.8f), // 21: B4
         };
-        const float zGirdle = 1.35f, zTable = 4.85f;
-        var gf = new V3[6]; var gb = new V3[6]; var ft = new V3[6]; var bt = new V3[6];
-        for (int i = 0; i < 6; i++)
+        var W = new V3[V.Length];
+        for (int i = 0; i < V.Length; i++) W[i] = rot.Mul(V[i]);
+
+        // Role: 0=main molten-gold striated window + ◇, 1=gleaming ice-white upper-right bevel,
+        // 2=cool steel-slate upper-right flank, 3=deep obsidian-indigo left/upper flank,
+        // 4=warm obsidian-amber lower/right flank, 5=thick equatorial side-wall girdle bevel
+        var facets = new (int[] idx, int role, int tag)[] {
+            // Front crown (12 sharp cel-shaded crystal facets matching prts_originite_prime.png!)
+            (new[] { 12, 15, 14, 13 }, 0,  1),   // Tall tilted blazing golden-amber main window (+Z)
+            (new[] {  0, 12, 13 },     1,  0),   // Iconic gleaming ice-white triangular specular bevel!
+            (new[] {  0, 13,  5 },     2,  0),   // Far-right upper cool-slate bevel
+            (new[] {  0,  1, 12 },     3,  1),   // Top-left dark slate-obsidian slope
+            (new[] {  1, 16, 12 },     3,  2),   // Upper-left smoky bronze-obsidian slope
+            (new[] { 12, 16, 15 },     4,  1),   // Left-center warm smoky-amber shoulder next to window
+            (new[] {  1,  2, 16 },     3,  0),   // Far-left upper obsidian-indigo facet
+            (new[] {  2, 15, 16 },     3,  3),   // Mid-left midnight-indigo refracting facet
+            (new[] {  2,  3, 15 },     3,  0),   // Lower-left deep obsidian-indigo facet
+            (new[] {  3, 14, 15 },     4,  0),   // Bottom-left warm obsidian-amber facet
+            (new[] {  3,  4, 14 },     4,  2),   // Bottom-right golden-copper obsidian facet
+            (new[] {  4,  5, 13, 14 }, 4,  1),   // Right smoky-obsidian amber side facet
+            // Six thick 7.0-unit equatorial side-wall girdle facets (gives unmistakable chunky 3D block thickness!)
+            (new[] {  0,  6,  7,  1 }, 5,  0),   // Top-left thick bevel wall
+            (new[] {  1,  7,  8,  2 }, 5,  1),   // Upper-left thick obsidian-indigo wall
+            (new[] {  2,  8,  9,  3 }, 5,  1),   // Lower-left thick deep obsidian wall
+            (new[] {  3,  9, 10,  4 }, 5,  2),   // Bottom thick warm-copper wall
+            (new[] {  4, 10, 11,  5 }, 5,  2),   // Lower-right thick obsidian-amber wall
+            (new[] {  5, 11,  6,  0 }, 5,  3),   // Upper-right thick gleaming steel-white wall!
+            // Back pavilion (12 watertight rear facets — equally plump & detailed on reverse side!)
+            (new[] { 17, 18, 19, 20 }, 0, -1),   // Rear main molten-gold window (-Z)
+            (new[] {  6, 18, 17 },     1,  0),   // Rear upper-right white bevel
+            (new[] {  6, 11, 18 },     2,  0),
+            (new[] {  6, 17,  7 },     3,  1),
+            (new[] {  7, 17, 21 },     3,  2),
+            (new[] { 17, 20, 21 },     4,  1),
+            (new[] {  7, 21,  8 },     3,  0),
+            (new[] {  8, 21, 20 },     3,  3),
+            (new[] {  8, 20,  9 },     3,  0),
+            (new[] {  9, 20, 19 },     4,  0),
+            (new[] {  9, 19, 10 },     4,  2),
+            (new[] { 10, 19, 18, 11 }, 4,  1),
+        };
+
+        foreach (var fc in facets)
         {
-            gf[i] = rot.Mul(new V3(hex[i].x, hex[i].y, zGirdle));
-            gb[i] = rot.Mul(new V3(hex[i].x, hex[i].y, -zGirdle));
-            ft[i] = rot.Mul(new V3(hex[i].x * 0.66f + 0.35f, hex[i].y * 0.66f + 0.25f, zTable));
-            bt[i] = rot.Mul(new V3(hex[i].x * 0.66f - 0.20f, hex[i].y * 0.66f - 0.15f, -zTable));
-        }
+            int m = fc.idx.Length;
+            V3 p0 = W[fc.idx[0]], p1 = W[fc.idx[1]], p2 = W[fc.idx[2]];
+            V3 center = default;
+            for (int i = 0; i < m; i++) center += W[fc.idx[i]];
+            center = center * (1f / m);
 
-        // 1. Six slim obsidian girdle perimeter walls + 6 back bevel skirts + 6 front angled obsidian bevel facets
-        V3 keyDir = new V3(-0.38f, 0.68f, 0.62f).Unit;
-        for (int i = 0; i < 6; i++)
-        {
-            int j = (i + 1) % 6;
-            // Slim side girdle facet (connects back girdle to front girdle)
-            Color gCol = (i == 2 || i == 3) ? obsWarm : (i == 0 || i == 5) ? obsSlate : obsDeep;
-            AddPolyFace(items, new[] { gb[i], gb[j], gf[j], gf[i] }, gCol, ink, 0.95f, true, true, 0.38f, 0.58f, 14f, 0.26f, 0.18f, -0.05f);
+            // Guarantee mathematically exact outward normal (polyhedron is star-shaped around origin)
+            V3 nRaw = V3.Cross(p1 - p0, p2 - p0);
+            float nLen = nRaw.Length;
+            if (nLen < 1e-5f) continue;
+            if (Dot3(nRaw, center) < 0f) nRaw = nRaw * -1f;
+            V3 n = nRaw * (1f / nLen);
 
-            // Back beveled obsidian skirt
-            Color bkCol = (i == 2 || i == 3) ? obsWarm : obsDeep;
-            AddPolyFace(items, new[] { gb[j], gb[i], bt[i], bt[j] }, bkCol, ink, 0.95f, true, true, 0.36f, 0.56f, 12f, 0.22f, 0.14f, -0.10f);
+            // Cull strictly back-facing opaque solid crystal facets
+            if (n.z <= 0.01f) continue;
 
-            // Front beveled obsidian skirt — edge 5->0 is the iconic razor-sharp cool-white glossy bevel slash!
-            if (i == 5)
+            var pts = new PointF[m];
+            for (int i = 0; i < m; i++) pts[i] = Proj3(W[fc.idx[i]]);
+            float zAvg = center.z;
+            float diff = clamp01(0.32f + 0.68f * max(0f, Dot3(n, keyDir)));
+            float spec = (float)Math.Pow(max(0f, Dot3(n, (keyDir + new V3(0, 0, 1)).Unit)), 12.0);
+            int role = fc.role, tag = fc.tag;
+
+            PointF gA = pts[0], gB = pts[m == 4 ? 2 : 1];
+            if (hypot(gB.X - gA.X, gB.Y - gA.Y) < 1f) gB = P(gA.X + 4f, gA.Y - 4f);
+
+            if (role == 0)
             {
-                V3[] qv = { gf[i], gf[j], ft[j], ft[i] };
-                V3 nRaw = V3.Cross(qv[1] - qv[0], qv[2] - qv[0]);
-                float nLen = nRaw.Length;
-                if (nLen > 1e-5f)
-                {
-                    V3 n = nRaw * (1f / nLen);
-                    if (n.z > -0.04f)
-                    {
-                        if (n.z < 0) n = n * -1f;
-                        float shine = clamp01(0.58f + 0.42f * max(0f, Dot3(n, keyDir)) + 0.25f * n.z);
-                        var pts = new[] { Proj3(qv[0]), Proj3(qv[1]), Proj3(qv[2]), Proj3(qv[3]) };
-                        float zAvg = (qv[0].z + qv[1].z + qv[2].z + qv[3].z) * 0.25f + 0.25f;
-                        items.Add(new DrawItem {
-                            z = zAvg,
-                            haloPoly = pts,
-                            draw = gg => {
-                                PointF p0 = pts[1], p1 = pts[0];
-                                if (hypot(p1.X - p0.X, p1.Y - p0.Y) < 1f) p1 = P(p0.X + 4f, p0.Y - 4f);
-                                using (var br = new LinearGradientBrush(p0, p1,
-                                    Rgba(252, (int)(242 * shine + 13), (int)(249 * shine + 6), 255),
-                                    Rgba(235, (int)(158 * shine + 30), (int)(182 * shine + 32), (int)(206 * shine + 30))))
-                                    gg.FillPolygon(br, pts);
-                                // Extra crisp diamond catchlight highlight line along upper shoulder
-                                using (var gl = Round(Rgba((int)(230 * shine), 255, 255, 255), 0.95f))
-                                    gg.DrawLine(gl, pts[1], pts[2]);
-                                using (var pen = Round(ink, 1.05f)) gg.DrawPolygon(pen, pts);
-                            }
-                        });
-                    }
-                }
-            }
-            else
-            {
-                Color fCol = i == 0 ? obsSlate : (i == 2 || i == 3) ? obsWarm : i == 1 ? obsMid : obsDeep;
-                float spec = i == 0 ? 0.46f : 0.26f;
-                AddPolyFace(items, new[] { gf[i], gf[j], ft[j], ft[i] }, fCol, ink, 1.05f, true, true, 0.42f, 0.64f, 16f, spec, 0.18f, 0.10f);
-            }
-        }
+                // Tall tilted blazing molten-gold crystal main window with internal 3D parallax shards & zebra striations!
+                float zSign = tag >= 0 ? 1f : -1f;
+                PointF[] shard1 = {
+                    Proj3(rot.Mul(new V3(-1.4f, -4.6f, zSign * 7.6f))), Proj3(rot.Mul(new V3( 4.1f, -2.5f, zSign * 8.0f))),
+                    Proj3(rot.Mul(new V3( 3.5f,  3.6f, zSign * 8.3f))), Proj3(rot.Mul(new V3(-1.6f,  2.1f, zSign * 7.8f)))
+                };
+                PointF[] shard2 = {
+                    Proj3(rot.Mul(new V3(-2.6f, -3.4f, zSign * 7.2f))), Proj3(rot.Mul(new V3( 2.0f, -5.6f, zSign * 7.6f))),
+                    Proj3(rot.Mul(new V3( 2.6f, -0.4f, zSign * 8.0f))), Proj3(rot.Mul(new V3(-2.2f,  2.6f, zSign * 7.4f)))
+                };
+                PointF[] veins = {
+                    Proj3(rot.Mul(new V3(-2.2f, -3.8f, zSign * 8.6f))), Proj3(rot.Mul(new V3(3.8f, -1.6f, zSign * 8.8f))),
+                    Proj3(rot.Mul(new V3(-2.0f, -1.4f, zSign * 8.8f))), Proj3(rot.Mul(new V3(4.2f,  0.8f, zSign * 9.0f))),
+                    Proj3(rot.Mul(new V3(-1.8f,  1.0f, zSign * 8.7f))), Proj3(rot.Mul(new V3(3.6f,  3.0f, zSign * 9.0f))),
+                    Proj3(rot.Mul(new V3(-2.4f, -2.6f, zSign * 8.5f))), Proj3(rot.Mul(new V3(2.8f, -4.8f, zSign * 8.7f))),
+                };
+                float litBoost = clamp01(0.76f + 0.24f * n.z);
 
-        // 2. Back hexagonal obsidian-amber reverse crystal face (keeps full 360° tumbling jewel-like!)
-        V3 backN = rot.Mul(new V3(0, 0, -1));
-        if (backN.z > 0.04f)
-        {
-            var bPts = new PointF[6];
-            float zBack = 0f;
-            for (int i = 0; i < 6; i++) { bPts[i] = Proj3(bt[5 - i]); zBack += bt[i].z; }
-            zBack = zBack / 6f + 0.18f;
-            PointF bg0 = bPts[3], bg1 = bPts[0];
-            if (hypot(bg1.X - bg0.X, bg1.Y - bg0.Y) < 1f) bg1 = P(bg0.X + 4f, bg0.Y + 4f);
-            V3 bCoreA = rot.Mul(new V3(-2.6f, -3.2f, -2.6f)), bCoreB = rot.Mul(new V3(3.4f, -1.8f, -2.6f));
-            V3 bCoreC = rot.Mul(new V3(2.2f, 3.6f, -2.6f)), bCoreD = rot.Mul(new V3(-3.0f, 1.6f, -2.6f));
-            var bShard = new[] { Proj3(bCoreA), Proj3(bCoreB), Proj3(bCoreC), Proj3(bCoreD) };
-            items.Add(new DrawItem {
-                z = zBack,
-                haloPoly = bPts,
-                draw = gg => {
-                    using (var gp = new GraphicsPath())
-                    {
-                        gp.AddPolygon(bPts);
-                        using (var br = new LinearGradientBrush(bg0, bg1, Style.Rgb("2D1206"), Style.Rgb("B85814")))
-                            gg.FillPath(br, gp);
-                        var clip = gg.Save(); gg.SetClip(gp, CombineMode.Intersect);
-                        using (var sh = new SolidBrush(Rgba((int)(145 * pulse), 245, 162, 46))) gg.FillPolygon(sh, bShard);
-                        gg.Restore(clip);
-                        using (var pen = Round(ink, 1.05f)) gg.DrawPath(pen, gp);
-                    }
-                }
-            });
-        }
-
-        // 3. Front recessed 3D glowing golden-amber polyhedral core (with true 3D depth-parallax internal shards & striations!)
-        V3 frontN = rot.Mul(new V3(0, 0, 1));
-        if (frontN.z > 0.04f)
-        {
-            var fPts = new PointF[6];
-            float zFront = 0f;
-            for (int i = 0; i < 6; i++) { fPts[i] = Proj3(ft[i]); zFront += ft[i].z; }
-            zFront = zFront / 6f + 0.35f;
-
-            // Deep recessed internal crystal prism shards at z = +2.3..+3.1 (creates real 3D refraction parallax as crystal turns!)
-            PointF[] shard1 = {
-                Proj3(rot.Mul(new V3(-1.4f, -5.0f, 2.4f))), Proj3(rot.Mul(new V3(4.8f, -2.8f, 2.8f))),
-                Proj3(rot.Mul(new V3(3.4f, 3.8f, 3.2f))),   Proj3(rot.Mul(new V3(-2.0f, 1.6f, 2.6f)))
-            };
-            PointF[] shard2 = {
-                Proj3(rot.Mul(new V3(-5.8f, -2.8f, 2.1f))), Proj3(rot.Mul(new V3(0.8f, -6.8f, 2.4f))),
-                Proj3(rot.Mul(new V3(2.2f, -0.8f, 2.9f))),  Proj3(rot.Mul(new V3(-4.0f, 3.2f, 2.4f)))
-            };
-            PointF[] stA = { Proj3(rot.Mul(new V3(-4.2f, -4.4f, 3.3f))), Proj3(rot.Mul(new V3(4.4f, -1.4f, 3.5f))) };
-            PointF[] stB = { Proj3(rot.Mul(new V3(-2.8f, -1.8f, 3.4f))), Proj3(rot.Mul(new V3(4.8f, 1.2f, 3.6f))) };
-            PointF[] stC = { Proj3(rot.Mul(new V3(-4.4f,  0.4f, 3.2f))), Proj3(rot.Mul(new V3(2.2f, 3.4f, 3.5f))) };
-            PointF[] cutA = { Proj3(rot.Mul(new V3(-5.0f, -2.2f, 2.7f))), Proj3(rot.Mul(new V3(2.0f, -5.6f, 2.8f))) };
-            PointF[] cutB = { Proj3(rot.Mul(new V3(-1.0f, -6.2f, 2.8f))), Proj3(rot.Mul(new V3(5.0f, -3.2f, 3.0f))) };
-            PointF gStart = fPts[3], gEnd = fPts[0];
-            if (hypot(gEnd.X - gStart.X, gEnd.Y - gStart.Y) < 1f) gEnd = P(gStart.X + 4f, gStart.Y + 4f);
-            float litBoost = clamp01(0.75f + 0.25f * frontN.z);
-
-            items.Add(new DrawItem {
-                z = zFront,
-                haloPoly = fPts,
-                draw = gg => {
-                    using (var gp = new GraphicsPath())
-                    {
-                        gp.AddPolygon(fPts);
-                        using (var core = new LinearGradientBrush(gStart, gEnd, Style.Rgb("5E2408"), Style.Rgb("FFE07D")))
-                        {
-                            core.InterpolationColors = new ColorBlend {
-                                Colors = new[] {
-                                    Rgba(255, (int)(94 * litBoost), (int)(36 * litBoost), 8),
-                                    Rgba(255, (int)(224 * litBoost), (int)(112 * litBoost), 18),
-                                    Rgba(255, (int)(250 * pulse), (int)(168 * pulse), 42),
-                                    Rgba(255, 255, (int)(226 * pulse), 126)
-                                },
-                                Positions = new[] { 0f, 0.36f, 0.72f, 1f }
-                            };
-                            gg.FillPath(core, gp);
-                        }
-                        var clip = gg.Save(); gg.SetClip(gp, CombineMode.Intersect);
-                        using (var s1 = new SolidBrush(Rgba((int)(205 * pulse), 255, 206, 82))) gg.FillPolygon(s1, shard1);
-                        using (var s2 = new SolidBrush(Rgba((int)(145 * pulse), 255, 134, 24))) gg.FillPolygon(s2, shard2);
-                        using (var streak = Round(Rgba((int)(165 * pulse), 255, 232, 146), 0.9f))
-                        {
-                            gg.DrawLine(streak, stA[0], stA[1]);
-                            gg.DrawLine(streak, stB[0], stB[1]);
-                            gg.DrawLine(streak, stC[0], stC[1]);
-                        }
-                        using (var darkCut = Round(Rgba(130, 40, 16, 6), 0.95f))
-                        {
-                            gg.DrawLine(darkCut, cutA[0], cutA[1]);
-                            gg.DrawLine(darkCut, cutB[0], cutB[1]);
-                        }
-                        // Translucent upper-right crystal surface sheen
-                        using (var sheen = new SolidBrush(Rgba((int)(62 * litBoost), 240, 248, 255)))
-                            gg.FillPolygon(sheen, new[] { fPts[0], fPts[5], P((fPts[4].X + fPts[5].X) * 0.5f, (fPts[4].Y + fPts[5].Y) * 0.5f), P((fPts[0].X + fPts[1].X) * 0.5f, (fPts[0].Y + fPts[1].Y) * 0.5f) });
-                        gg.Restore(clip);
-                        using (var ridge = Round(Rgba((int)(170 * litBoost), 255, 218, 142), 0.85f)) gg.DrawPath(ridge, gp);
-                    }
-                }
-            });
-
-            // 4. Floating 3D Luminous Broken Diamond Ring (◇ with clean opening, true 3D perspective & auto-occlusion!)
-            float ringAlpha = clamp01((frontN.z - 0.05f) / 0.28f);
-            if (ringAlpha > 0.02f)
-            {
-                const float cR = 0.8829476f, sR = -0.4694716f; // -28° tilt in crystal front plane
+                // Floating luminous broken diamond/square ring (◇) squarely inside upper-center of main crystal face
+                const float cR = 0.898794f, sR = -0.438371f; // -26 deg tilt matching prts_originite_prime.png
                 V2[] localRing = {
-                    new V2(3.15f, 1.15f), new V2(3.15f, 3.25f), new V2(-3.15f, 3.25f),
-                    new V2(-3.15f, -3.25f), new V2(3.15f, -3.25f), new V2(3.15f, -1.55f)
+                    new V2(2.45f, 0.90f), new V2(2.45f, 2.55f), new V2(-2.45f, 2.55f),
+                    new V2(-2.45f, -2.55f), new V2(2.45f, -2.55f), new V2(2.45f, -1.15f)
                 };
                 var ringPts = new PointF[localRing.Length];
-                float zRing = 0f;
                 for (int i = 0; i < localRing.Length; i++)
                 {
-                    float rx = localRing[i].x * cR - localRing[i].y * sR + 0.95f;
-                    float ry = localRing[i].x * sR + localRing[i].y * cR + 2.55f;
-                    V3 rw = rot.Mul(new V3(rx, ry, zTable + 0.55f));
-                    ringPts[i] = Proj3(rw);
-                    zRing += rw.z;
+                    float rx = localRing[i].x * cR - localRing[i].y * sR + 1.35f;
+                    float ry = localRing[i].x * sR + localRing[i].y * cR + 2.45f;
+                    ringPts[i] = Proj3(rot.Mul(new V3(rx, ry, zSign * 9.65f)));
                 }
-                zRing = zRing / localRing.Length + 0.65f;
+                float ringVis = clamp01((n.z - 0.08f) / 0.28f);
+
                 items.Add(new DrawItem {
-                    z = zRing,
+                    z = zAvg + 0.20f,
+                    haloPoly = pts,
                     draw = gg => {
-                        using (var g1 = Round(Rgba((int)(135 * pulse * ringAlpha), 255, 118, 18), 3.8f)) gg.DrawLines(g1, ringPts);
-                        using (var g2 = Round(Rgba((int)(228 * pulse * ringAlpha), 255, 188, 66), 2.15f)) gg.DrawLines(g2, ringPts);
-                        using (var g3 = Round(Rgba((int)(255 * ringAlpha), 255, 246, 224), 1.15f)) gg.DrawLines(g3, ringPts);
+                        using (var gp = new GraphicsPath())
+                        {
+                            gp.AddPolygon(pts);
+                            using (var br = new LinearGradientBrush(pts[1], pts[3], Style.Rgb("441403"), Style.Rgb("FFE87A")))
+                            {
+                                br.InterpolationColors = new ColorBlend {
+                                    Colors = new[] {
+                                        Rgba(255, Math.Clamp((int)(72 * litBoost), 0, 255), Math.Clamp((int)(24 * litBoost), 0, 255), 4),
+                                        Rgba(255, Math.Clamp((int)(222 * litBoost), 0, 255), Math.Clamp((int)(96 * litBoost), 0, 255), 10),
+                                        Rgba(255, Math.Clamp((int)(254 * pulse), 0, 255), Math.Clamp((int)(168 * pulse), 0, 255), 26),
+                                        Rgba(255, 255, Math.Clamp((int)(236 * pulse), 0, 255), 132)
+                                    },
+                                    Positions = new[] { 0f, 0.35f, 0.72f, 1f }
+                                };
+                                gg.FillPath(br, gp);
+                            }
+                            var clip = gg.Save(); gg.SetClip(gp, CombineMode.Intersect);
+                            using (var s1 = new SolidBrush(Rgba(Math.Clamp((int)(225 * pulse), 0, 255), 255, 212, 76))) gg.FillPolygon(s1, shard1);
+                            using (var s2 = new SolidBrush(Rgba(Math.Clamp((int)(175 * pulse), 0, 255), 255, 134, 18))) gg.FillPolygon(s2, shard2);
+                            using (var darkVein = Round(Rgba(205, 36, 12, 4), 1.15f))
+                            {
+                                gg.DrawLine(darkVein, veins[0], veins[1]);
+                                gg.DrawLine(darkVein, veins[2], veins[3]);
+                                gg.DrawLine(darkVein, veins[6], veins[7]);
+                            }
+                            using (var hiVein = Round(Rgba(Math.Clamp((int)(225 * pulse), 0, 255), 255, 242, 152), 0.95f))
+                                gg.DrawLine(hiVein, veins[4], veins[5]);
+                            // High-contrast glowing broken ◇ emblem inside the molten crystal face
+                            if (ringVis > 0.02f)
+                            {
+                                using (var g1 = Round(Rgba(Math.Clamp((int)(195 * pulse * ringVis), 0, 255), 255, 102, 10), 4.0f)) gg.DrawLines(g1, ringPts);
+                                using (var g2 = Round(Rgba(Math.Clamp((int)(250 * pulse * ringVis), 0, 255), 255, 196, 68), 2.35f)) gg.DrawLines(g2, ringPts);
+                                using (var g3 = Round(Rgba(Math.Clamp((int)(255 * ringVis), 0, 255), 255, 252, 240), 1.35f)) gg.DrawLines(g3, ringPts);
+                            }
+                            // Crisp upper-right translucent glass sheen accent
+                            var sheen = new[] { pts[0], pts[3], P((pts[3].X + pts[2].X) * 0.44f, (pts[3].Y + pts[2].Y) * 0.44f), P((pts[0].X + pts[1].X) * 0.28f, (pts[0].Y + pts[1].Y) * 0.28f) };
+                            using (var sh = new SolidBrush(Rgba(Math.Clamp((int)(54 + 42 * spec), 0, 255), 240, 248, 255))) gg.FillPolygon(sh, sheen);
+                            gg.Restore(clip);
+                            // Crisp solid anime black ink facet outline
+                            using (var pen = Round(ink, 1.20f)) gg.DrawPath(pen, gp);
+                        }
                     }
                 });
+                continue;
             }
+
+            items.Add(new DrawItem {
+                z = zAvg + (role == 1 ? 0.16f : 0.08f),
+                haloPoly = pts,
+                draw = gg => {
+                    if (role == 1)
+                    {
+                        // Iconic PRTS gleaming pure ice-white / cool-silver upper-right triangular specular bevel!
+                        int rHi = Math.Clamp((int)(242 + 13 * diff), 0, 255);
+                        int gHi = Math.Clamp((int)(248 + 7 * diff), 0, 255);
+                        int rLo = Math.Clamp((int)(142 + 52 * diff), 0, 255);
+                        int gLo = Math.Clamp((int)(172 + 46 * diff), 0, 255);
+                        int bLo = Math.Clamp((int)(200 + 38 * diff), 0, 255);
+                        using (var br = new LinearGradientBrush(pts[0], pts[1], Rgba(255, rHi, gHi, 255), Rgba(255, rLo, gLo, bLo)))
+                            gg.FillPolygon(br, pts);
+                        using (var hi = Round(Rgba(235, 255, 255, 255), 1.15f))
+                            gg.DrawLine(hi, pts[0], pts[2]);
+                    }
+                    else if (role == 2)
+                    {
+                        // Far-right cool metallic slate-blue bevel facet
+                        int r0 = Math.Clamp((int)(92 + 95 * diff + 45 * spec), 0, 255);
+                        int g0 = Math.Clamp((int)(116 + 92 * diff + 42 * spec), 0, 255);
+                        int b0 = Math.Clamp((int)(146 + 82 * diff + 38 * spec), 0, 255);
+                        using (var br = new LinearGradientBrush(pts[0], pts[2], Rgba(255, r0, g0, b0), Style.Rgb("1C2332")))
+                            gg.FillPolygon(br, pts);
+                    }
+                    else if (role == 3)
+                    {
+                        // High-contrast cel-shaded dark obsidian & rich midnight-indigo left/upper crystal facets
+                        Color cTop = tag == 3 ? Style.Rgb("2C3F68") : tag == 2 ? Style.Rgb("3E2A22") : tag == 1 ? Style.Rgb("323D54") : Style.Rgb("1D2436");
+                        Color cBot = tag == 3 ? Style.Rgb("12192B") : tag == 2 ? Style.Rgb("1A161E") : Style.Rgb("11141E");
+                        int r0 = Math.Clamp((int)(cTop.R * (0.72f + 0.55f * diff) + 42 * spec), 0, 255);
+                        int g0 = Math.Clamp((int)(cTop.G * (0.72f + 0.55f * diff) + 42 * spec), 0, 255);
+                        int b0 = Math.Clamp((int)(cTop.B * (0.72f + 0.55f * diff) + 48 * spec), 0, 255);
+                        using (var br = new LinearGradientBrush(gA, gB, Rgba(255, r0, g0, b0), cBot))
+                            gg.FillPolygon(br, pts);
+                        // Subtle warm amber internal refraction streak on mid-left facet matching PRTS artwork
+                        if (tag == 3)
+                        {
+                            using (var streak = Round(Rgba(165, 224, 134, 42), 1.0f))
+                                gg.DrawLine(streak, P((pts[0].X + pts[1].X) * 0.52f, (pts[0].Y + pts[1].Y) * 0.52f), P((pts[1].X + pts[2].X) * 0.52f, (pts[1].Y + pts[2].Y) * 0.52f));
+                        }
+                    }
+                    else if (role == 4)
+                    {
+                        // Warm smoky-obsidian & glowing molten-copper lower/right facets catching fiery core bounce!
+                        Color cWarm = tag == 2 ? Style.Rgb("C96718") : tag == 1 ? Style.Rgb("8E4212") : Style.Rgb("5E2A0D");
+                        int r0 = Math.Clamp((int)(cWarm.R * (0.74f + 0.52f * diff) + 32 * spec), 0, 255);
+                        int g0 = Math.Clamp((int)(cWarm.G * (0.74f + 0.52f * diff) + 26 * spec), 0, 255);
+                        int b0 = Math.Clamp((int)(cWarm.B * (0.74f + 0.52f * diff) + 18 * spec), 0, 255);
+                        using (var br = new LinearGradientBrush(gA, gB, Rgba(255, r0, g0, b0), Style.Rgb("1A100C")))
+                            gg.FillPolygon(br, pts);
+                    }
+                    else
+                    {
+                        // Thick 7.0-unit equatorial 3D side-wall girdle facets (creates bold chunky block depth from every angle!)
+                        Color wHi = tag == 3 ? Style.Rgb("D0E4F8") : tag == 2 ? Style.Rgb("A65218") : tag == 0 ? Style.Rgb("45536E") : Style.Rgb("27314A");
+                        Color wLo = tag == 3 ? Style.Rgb("485C78") : tag == 2 ? Style.Rgb("26130A") : Style.Rgb("121520");
+                        int r0 = Math.Clamp((int)(wHi.R * (0.68f + 0.54f * diff) + 48 * spec), 0, 255);
+                        int g0 = Math.Clamp((int)(wHi.G * (0.68f + 0.54f * diff) + 48 * spec), 0, 255);
+                        int b0 = Math.Clamp((int)(wHi.B * (0.68f + 0.54f * diff) + 52 * spec), 0, 255);
+                        using (var br = new LinearGradientBrush(gA, gB, Rgba(255, r0, g0, b0), wLo))
+                            gg.FillPolygon(br, pts);
+                    }
+                    // Crisp solid anime black ink border on EVERY facet junction!
+                    using (var pen = Round(ink, 1.15f)) gg.DrawPolygon(pen, pts);
+                }
+            });
         }
 
-        // 5. Three 3D-orbiting golden-amber 4-point sparkles (genuinely pass behind and in front of the spinning crystal!)
+        // Three 3D-orbiting golden-amber 4-point sparkles (genuinely pass behind and in front of the chunky crystal!)
         for (int i = 0; i < 3; i++)
         {
             float a = time * 2.35f + i * 2.094395f;
             float tw = clamp01(0.45f + 0.55f * sin(time * 6.5f + i * 2.2f));
             float tiltO = 0.45f + i * 0.32f;
-            V3 moteW = new V3(cos(a) * (13.4f + i * 0.55f), sin(a) * cos(tiltO) * 12.0f, sin(a + 0.55f) * 10.4f);
+            V3 moteW = new V3(cos(a) * (13.6f + i * 0.55f), sin(a) * cos(tiltO) * 12.2f, sin(a + 0.55f) * 11.4f);
             PointF mp = Proj3(moteW);
             float mr = (1.15f + 0.95f * tw) * (92f / max(26f, 92f - moteW.z));
-            Color mc = i == 1 ? Rgba((int)(245 * tw), 255, 242, 168) : Rgba((int)(235 * tw), 255, 198, 76);
+            Color mc = i == 1 ? Rgba(Math.Clamp((int)(245 * tw), 0, 255), 255, 242, 168) : Rgba(Math.Clamp((int)(235 * tw), 0, 255), 255, 198, 76);
             items.Add(new DrawItem {
                 z = moteW.z,
                 draw = gg => {
@@ -730,7 +785,8 @@ static class Toys
             });
         }
 
-        RenderScene3D(g, items);
+        // Bold crisp anime BLACK outer silhouette halo (#15161D, zero white sticker border!)
+        RenderScene3D(g, items, ink, 3.1f);
         g.Restore(st);
     }
 

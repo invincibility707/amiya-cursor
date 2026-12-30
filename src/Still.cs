@@ -114,7 +114,7 @@ static class Still
             (Act.leftPaw, new[] { 0.03f, 0.12f, 0.2f, 0.4f }), (Act.rightPaw, new[] { 0.03f, 0.12f, 0.2f, 0.4f }), (Act.bothPaws, new[] { 0.08f, 0.22f, 0.45f, 0.72f }), (Act.fall, new[] { 0.2f, 0.5f, 1.4f, 2.4f }), (Act.purr, new[] { 0.2f, 0.7f, 1.0f, 1.5f }), (Act.stretch, new[] { 0.1f, 0.3f, 0.6f, 1.0f }),
             (Act.meow, new[] { 0.08f, 0.3f, 0.6f, 1.0f }), (Act.roll, new[] { 0, 0.3f, 0.7f, 1.0f }), (Act.drag, new[] { 0, 0.2f, 0.4f, 0.6f }), (Act.wake, new[] { 0.05f, 0.3f, 0.5f, 0.8f }) };
         const int cw = 200, chh = 184; var B = Style.Builtins;
-        using (var sheet = new Bitmap(cw * 8, chh * 15, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(sheet))
+        using (var sheet = new Bitmap(cw * 8, chh * 16, PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(sheet))
         {
             g.Clear(Style.Rgb("E8E8E8")); g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Half;
             void Put(Bitmap i, int col, int row) { using (i) g.DrawImage(i, new Rectangle(col * cw, row * chh, cw, chh)); }
@@ -161,6 +161,15 @@ static class Still
             Put(Image(amiyaOrundum, Act.idle, 0.2f, -2.35f, 1), 5, 14);
             Put(Image(amiyaSanity, Act.idle, 0.2f, -2.35f, 1), 6, 14);
             Put(Image(amiyaBareSanity, Act.idle, 0.2f, -1.85f, 1), 7, 14);
+            // Row 15: V6.3 showcase (Act.sing with floating musical notes + Act.roll anti-clipping checks + 3D cube Originite Prime)
+            Put(Image(B[0], Act.sing, 0.35f, -1.85f, 1), 0, 15);
+            Put(Image(B[0], Act.sing, 1.15f, -1.85f, 1), 1, 15);
+            Put(Image(amiyaEmpty, Act.sing, 1.85f, -1.75f, 1), 2, 15);
+            Put(Image(B[0], Act.roll, 0.25f, -1.95f, 1, setupAnim: a => a.rollSpeed = 6f), 3, 15);
+            Put(Image(B[0], Act.roll, 0.55f, -1.95f, 1, setupAnim: a => a.rollSpeed = 6f), 4, 15);
+            Put(Image(amiyaBare, Act.roll, 0.55f, -1.95f, 1, setupAnim: a => a.rollSpeed = -6f), 5, 15);
+            Put(Image(amiyaOrig, Act.idle, 0.2f, -1.75f, 1), 6, 15);
+            Put(Image(B[0], Act.bothPaws, 0.50f, -1.95f, 1, setupAnim: a => a.eggDrop = EggDrop.originium), 7, 15);
             sheet.Save(path, ImageFormat.Png);
         }
     }

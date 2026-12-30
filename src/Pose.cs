@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using static M;
 
-enum Act { idle, walk, run, sit, loading, sleep, wake, leftPaw, rightPaw, bothPaws, drag, fall, purr, stretch, meow, roll, play }
+enum Act { idle, walk, run, sit, loading, sleep, wake, leftPaw, rightPaw, bothPaws, drag, fall, purr, stretch, meow, roll, play, sing }
 enum EyeMode { open = 0, happy = 1, closed = 2, dizzy = 3 }
 
 static class Acts
@@ -20,6 +20,7 @@ static class Acts
             case Act.stretch: return 1.3f;
             case Act.wake: return 0.9f;
             case Act.meow: return 1.1f;
+            case Act.sing: return 4.2f;
             default: return null;
         }
     }
@@ -136,6 +137,7 @@ sealed class Animator
         else if (a == Act.bothPaws) { motion.squash += animal == Animal.fatBunny ? -3.4f : 2.8f; bellyVelX += 28f; sleeveVel += 34f; mouthVel += 34f; }
         else if (a == Act.fall) { motion.squash += 2.2f; bellyVelY += 26f; }
         else if (a == Act.stretch || a == Act.wake) motion.squash += 1.3f;
+        else if (a == Act.sing) { motion.squash += 1.6f; mouthVel += 18f; }
         act = a; t = 0;
         if (a == Act.roll) rollAngle = 0;
         if (a == Act.play) toy = toys.Pick();
@@ -185,6 +187,7 @@ sealed class Animator
             case Act.walk: case Act.run: case Act.drag: case Act.roll: rate = 34; break;
             case Act.sleep: case Act.sit: case Act.loading: rate = 11; break;
             case Act.play: rate = 24; break;
+            case Act.sing: rate = 18; break;
         }
         // Whole-body rotations wrap, so unwind them before blending back.
         if (act != Act.roll && abs(pose.rollY) > PI) { pose.rollY = wrapAngle(pose.rollY); motion.rollY = 0; }
@@ -221,7 +224,7 @@ sealed class Animator
             switch (act)
             {
                 case Act.sleep: return t > 0.8f ? EyeMode.closed : EyeMode.open;
-                case Act.purr: case Act.meow: return EyeMode.happy;
+                case Act.purr: case Act.meow: case Act.sing: return EyeMode.happy;
                 case Act.fall: return EyeMode.dizzy;
                 case Act.play: return toy.Happy(t) ? EyeMode.happy : EyeMode.open;
                 case Act.wake: return t < 0.55f ? EyeMode.closed : EyeMode.open;
@@ -253,6 +256,19 @@ sealed class Animator
         break; case Act.run: if (isFatBunny) bunnyHopRun(ref p); else run(ref p);
         break; case Act.sit: sit(ref p);
         break; case Act.play: toy.Pose(ref p, t);
+        break; case Act.sing:
+            sit(ref p);
+            float beat = sin(t * 7.2f), sway = sin(t * 3.6f);
+            p.headRoll = sway * 0.22f;
+            p.headPitch = 0.26f + abs(beat) * 0.12f;
+            p.head.z += abs(beat) * 1.6f;
+            p.chest.z += abs(beat) * 0.9f;
+            p.earBack = 0.08f + max(0f, beat) * 0.24f;
+            p.squash = beat * 0.055f;
+            p.mouth = 0.22f + 0.68f * max(0f, sin(t * 7.2f + 0.45f));
+            p.fl.z += max(0f, sin(t * 7.2f)) * 4.5f;
+            p.fr.z += max(0f, sin(t * 7.2f + PI)) * 4.5f;
+            p.tailSide = 0.75f + sway * 0.35f;
         break; case Act.loading:
             sit(ref p);
             p.headRoll = sin(time * 2.6f) * 0.2f; p.head.y = -sin(time * 2.6f) * 2.5f;
@@ -372,7 +388,9 @@ sealed class Animator
         // At rest, look towards the person at the screen, and keep the resting tail on the visible side.
         float look = wrapAngle(-PI / 2 - heading);
         switch (act) {
-        case Act.sit: case Act.loading: case Act.sleep: p.headYaw = max(-0.5f, min(0.5f, look)); p.tailSide *= viewSide; p.tailSideCurl *= viewSide;
+        case Act.sit: case Act.loading: case Act.sleep: case Act.sing:
+            p.headYaw = max(-0.5f, min(0.5f, look)) + (act == Act.sing ? sin(t * 3.6f) * 0.14f : 0f);
+            p.tailSide *= viewSide; p.tailSideCurl *= viewSide;
         break; case Act.idle: p.headYaw = max(-0.25f, min(0.25f, look));
         break; default: break;
         }

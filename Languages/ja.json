@@ -77,6 +77,7 @@
     "move.meow": "話す",
     "move.roll": "転がる",
     "move.play": "あそぶ",
+  "move.sing": "うたう",
     "edit.name": "名前",
     "edit.copyNote": "何かを変えると、自分用のコピーができます。",
     "edit.copyName": "マイ{name}",
